@@ -69,6 +69,29 @@ toolbar, the rail and the title pop-out) must be one of these:
 - Note which page presentation path each platform uses (Vulkan window, Wayland page surface, CPU), because
   overlays behave differently on each.
 
+**Status: done on Linux only.** macOS and Windows are not baselined yet.
+
+**Results (Linux, Fedora, KDE Wayland session):**
+
+- **Build:** `./Meta/ladybird.py build ladybird` works (first build about 3,500 steps, vcpkg included). A plain
+  `build` also compiles the test binaries and fails at the Rust unit-test link, `Tests/rust-tests.stamp`
+  (`requestserver_service` against `libssl.so`, missing `OPENSSL_3.0.x` symbols). The browser is not affected, so
+  always build the `ladybird` target. Later builds are incremental.
+- **Packages needed on Fedora** beyond what was installed: `autoconf-archive ccache glslang nasm ncurses-devel
+  patchelf perl-FindBin perl-IPC-Cmd perl-Time-Piece pipewire-devel qt6-qtpositioning-devel qt6-qtwayland-devel
+  xcb-util-wm-devel zlib-ng-compat-static`.
+- **Reference look (collapsed sidebar):** the rail is `collapsed_sidebar_width = 52` px wide and holds a tab card per
+  tab (favicon only) and the new tab button. The toolbar spans the whole window above it with the Ladybird menu,
+  all-tabs, sidebar toggle, back, forward, reload, address bar and window buttons. Screenshots were taken on a
+  1200×872 window and are kept outside the repo (`~/Documents/Projects/homebird-phase0/`, not committed). Retake them
+  if the baseline is needed again.
+- **Getting there:** a fresh profile opens the welcome page. Choosing "Tabs on the side" there opens the sidebar
+  **expanded** (the `SettingsUI.cpp:487` forcing that phase 1 step 2 removes). The toggle button then collapses it.
+- **Presentation path:** `WebContentView::create_vulkan_window()` (`WebContentViewLinux.cpp:1080`) makes a Vulkan
+  window with an alpha channel, and on Wayland a swap interval of 0. radv (Mesa Vulkan on AMD) loaded on this
+  machine. Not yet confirmed: whether the page really presented through Vulkan or through the fallback in either
+  the Wayland or the X11 (xcb) session. Check this before the phase 4 spike.
+
 ### Phase 1: Defaults and removing the sidebar toggle (small, low risk)
 
 1. `Settings.h`: change the defaults to `vertical_tabs_enabled = true`, `vertical_tabs_expanded = false`,
