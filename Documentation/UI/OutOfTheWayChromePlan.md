@@ -1,0 +1,320 @@
+# Plan: "Out of the Way" chrome for Homebird
+
+Status: **draft**. Every question is answered (see [section 8](#8-decisions-and-open-questions)).
+
+## 1. Goal
+
+By default, the window shows almost only the page.
+
+- **Layout:** tabs in a rail on the left, the address bar in a toolbar across the top. Upstream calls this
+  "Tab Layout → Down the Left Side" with the sidebar collapsed.
+- **Slim rail:** the rail is only as wide as a favicon. A tab's title shows only when that tab is hovered or
+  focused, and it pops out of the rail over the page. The sidebar never expands.
+- **No sidebar toggle:** the show/hide sidebar button, its menu item and its shortcut go away.
+- **Hidden by default:** the rail and the toolbar are hidden. While the user holds **Option** (macOS) or **Alt**
+  (Linux and Windows), the toolbar slides and fades in from the top and the rail from the left. When the key is
+  released, they slide and fade out again.
+
+## 2. What already exists (code map)
+
+All browser chrome is in the Qt UI (`UI/Qt`). There is no separate AppKit UI, so macOS and Linux use the same
+code.
+
+| Concern | Where | Notes |
+|---|---|---|
+| Tab layout enum | `UI/Qt/TabBar.h:78` `TabLayout { Horizontal, VerticalCollapsed, VerticalExpanded }` | `VerticalCollapsed` is the look we want. |
+| Tab settings and defaults | `Libraries/LibWebView/Settings.h:110` `TabSettings` | `vertical_tabs_enabled=false`, `vertical_tabs_expanded=true`, `everything_in_sidebar=false`, `vertical_tabs_expand_on_hover=false` |
+| Show sidebar button setting | `Libraries/LibWebView/Settings.h:71` `Appearance::show_sidebar_button` | Read into `TabWidget::m_show_sidebar_button` (`TabBar.cpp:3318`) |
+| Settings UI | `Base/res/ladybird/about-pages/settings/{tabs,appearance}.js` | Shows tab layout, expand on hover and the sidebar button |
+| Welcome page forcing the sidebar open | `Libraries/LibWebView/WebUI/SettingsUI.cpp:487` | Sets `vertical_tabs_expanded = true` |
+| Applying settings to a window | `UI/Qt/BrowserWindow.cpp:738` `update_tabs_display()`, `:759` `toggle_sidebar()` | |
+| Toggle sidebar action and shortcut | `UI/Qt/ApplicationActions.cpp:347` (Ctrl+Alt+S on macOS, Ctrl+Shift+S elsewhere), also reserved in `WebContentView.cpp:776` | |
+| Rail width | `UI/Qt/ChromeLayout.h:49` `collapsed_sidebar_width = 52`. Margins and insets are `TabBar.cpp:128-160`, for example `VERTICAL_TABS_COLLAPSED_SIDE_MARGIN = 6` and `COLLAPSED_VERTICAL_TAB_CARD_INSET = 2` | |
+| Building the rail and toolbar layout | `TabWidget::rebuild_layout_for_vertical_tabs()` `TabBar.cpp:5172`, `rebuild_page_column()` `:5342`, `place_toolbar_over_page_column()` `:5394` | The toolbar sits over a placeholder at the top of the page column. When collapsed, it spans the whole window. |
+| Rail placed as an overlay | `update_vertical_tabs_overlay_geometry()` `:5728`, `vertical_tabs_chrome_rect()` `:5547` | The rail is already positioned with `setGeometry`, not by the layout. |
+| Hover-expand overlay over the page | `set_vertical_tabs_hover_expanded()` `:5744`, `update_vertical_tabs_content_overlay()` `:5773`, `WebContentView::set_vertical_tab_overlay_insets()` `WebContentView.cpp:2126` | The Vulkan/Wayland page surface clears ("punches") strips that chrome covers. Shows how chrome can overlay the page without reflowing it. |
+| Bookmarks bar shown over the page | `m_bookmarks_bar_overlay_height`, `WebContentViewLinux.cpp:996` | Same approach for the top edge. |
+| Slide-in reveal on pointer approach | `UI/Qt/WindowControlsReveal.{h,cpp}` | **Main template.** It is a native child widget (`WA_NativeWindow`) so it stacks above the page surface, animated with `QVariantAnimation` and `Motion::*`, and respects reduced motion. |
+| "Page steps aside" so Qt paints it | `WebContentView::is_page_covered_by_overlay()` `WebContentView.cpp:2015`, `FieldPanel` comment `WindowToolbar.cpp:740` | Needed for any translucent fade over the page (see section 5). |
+| Tab title painting and tooltip | `TabBar::paintEvent` `:1184` (titles at about `:1515`), `TabBar::tooltip_at()` `:1162`, hover state `m_hovered_tab_index` | |
+| Alt key handling, "tap Alt to show the menu bar" | `BrowserWindow::handle_menu_bar_event()` `BrowserWindow.cpp:1748`, called from `BrowserWindow::eventFilter` `:2180` | Conflicts with holding Alt on Linux and Windows (see section 4.5). |
+| Chrome hidden in page fullscreen | `BrowserWindow::enter_fullscreen()` `:2099` uses `TabWidget::set_tab_bar_visible(false)` | |
+| Motion tokens | `UI/Qt/Motion.h` (`FAST`=100, `BASE`=160, `SLOW`=220, `EXIT`=80, enter, exit and move easings) | |
+| Design rules | `Documentation/UI/QuietDesign.md` | This mode breaks "nothing animates on hover" (the title pop-out). Record that as a deliberate Homebird change. |
+
+**Main technical constraint:** on most platforms the page is shown by a native surface (Vulkan window or Wayland
+subsurface on Linux, a layer on macOS, DirectComposition on Windows). A normal Qt widget over the page is either
+hidden under that surface or forces the page to "step aside" so that Qt paints it. Every new overlay (the revealed
+toolbar, the rail and the title pop-out) must be one of these:
+
+1. a native child widget, like `WindowControlsReveal` (cheap, but opaque and square-cornered),
+2. a region that the page surface punches out, like `set_vertical_tab_overlay_insets`, or
+3. an overlay that makes the page step aside while it is visible (works everywhere, but costs performance).
+
+## 3. Strategy
+
+- **Stay mergeable with upstream Ladybird.** `TabBar.cpp` is about 6k lines and changes often. Put new behaviour
+  in **new files** (`ChromeReveal.{h,cpp}`, `TabTitlePopout.{h,cpp}`) and keep the hooks in existing files small.
+- **Hide new behaviour behind one setting** (`TabSettings::chrome_auto_hide`, default `true`) instead of deleting
+  upstream code paths. The old layouts stay available for debugging and comparison, and merges stay small.
+- **Ship in phases** that each leave a working browser. Phases 1–3 are low risk. Phase 4 is the hard one.
+
+## 4. Phases
+
+### Phase 0: Baseline (½ day)
+
+- Build and run on each target platform (`Documentation/BuildInstructionsLadybird.md`, `./Meta/ladybird.py run`).
+- Manually switch to Tab Layout → Down the Left Side with the sidebar collapsed, and screenshot it as the reference
+  for "looks like the collapsed sidebar".
+- Note which page presentation path each platform uses (Vulkan window, Wayland page surface, CPU), because
+  overlays behave differently on each.
+
+### Phase 1: Defaults and removing the sidebar toggle (small, low risk)
+
+1. `Settings.h`: change the defaults to `vertical_tabs_enabled = true`, `vertical_tabs_expanded = false`,
+   `vertical_tabs_expand_on_hover = false`, `everything_in_sidebar = false`, `position = Left`, and
+   `Appearance::show_sidebar_button = false`.
+2. `SettingsUI.cpp:487`: stop the welcome page from forcing the sidebar open.
+3. Hard-disable expanding the sidebar in this mode. `TabWidget::set_vertical_tabs_expanded(true)` is ignored while
+   `chrome_auto_hide` is on, and `can_expand_vertical_tabs_on_hover()` returns false. Remove or hide in the settings
+   pages: the expand-on-hover checkbox, the sidebar button option, and the "everything in sidebar" layout.
+4. Repurpose `m_toggle_sidebar_action` (decided, D4) as **"Keep Toolbar and Tabs Shown"**. It keeps its shortcut
+   (Ctrl+Shift+S, or Ctrl+Option+S on macOS) and its entry in `is_browser_reserved_shortcut()`, but toggles a
+   per-window pin on the chrome instead of expanding the sidebar. Until phase 4 exists, it can just be hidden.
+5. Existing profiles: a stored `verticalTabsExpanded=true` would override the new defaults. Add a one-time migration
+   in `Settings.cpp` load, or ignore the key while `chrome_auto_hide` is on.
+
+**Done when:** a fresh profile opens with the left rail collapsed and the toolbar on top, no toggle button is
+visible, and nothing (menu, shortcut, hover, settings) opens the sidebar.
+
+### Phase 2: Slim, favicon-wide rail
+
+1. Add `slim_rail_width` to `BrowserChromeLayoutPolicy` (`ChromeLayout.h`). The target is the favicon (16) plus the
+   selected-tab card padding, about **32–36 px**, compared with 52 now. Tune it against the phase 0 screenshot.
+2. In `TabBar.cpp`, scale `VERTICAL_TABS_COLLAPSED_SIDE_MARGIN` and `COLLAPSED_VERTICAL_TAB_CARD_INSET` (or replace
+   them with policy values) so that the selected tab's card, the loading ring, the audio and capture badges
+   (`TabBarButton::Placement::RailBadge`, `TabCaptureIndicator`), pinned tabs and the new tab button still fit.
+3. Check the rail's top edge (`m_collapsed_sidebar_top_edge`), the divider in `paint_vertical_tabs_column()`, and
+   that the Ladybird and all-tabs buttons stay in the toolbar (they already do beside the collapsed rail).
+
+**Done when:** the rail is favicon-wide, every per-tab indicator is still readable, and a drag-reordered tab still
+lands where it is dropped.
+
+### Phase 3: Tab title pop-out on hover or focus
+
+New `TabTitlePopout` (`UI/Qt/TabTitlePopout.{h,cpp}`), owned by `TabWidget`.
+
+- It is a native child widget (same approach as `WindowControlsReveal`) placed to the right of the hovered or focused
+  tab's favicon, the height of the tab row, so that it reads as the tab growing sideways over the page. It shows the
+  **title only** (decided, D6), with the same font and fade-out for long titles as `TabBar::paintEvent`. It isn't
+  interactive, so a click on it falls through to the tab.
+- **Triggers:**
+  - **Hover:** `TabBar::set_hovered_tab_index()` drives it. Show after a short delay (about 0, or `Motion::FAST`).
+    Hide at once when the pointer leaves, with the same small grace period as `WindowControlsReveal`'s
+    `CONCEAL_MARGIN`.
+  - **Keyboard focus (decided, D7):** tabs become keyboard-focusable in the rail. See "Keyboard navigation in the
+    rail" below. The focused tab shows its pop-out for as long as it has focus.
+  - **Keyboard tab switch:** after Ctrl+Tab, Ctrl+1…9 or Ctrl+PageDown while the rail is revealed, the new active
+    tab's title shows briefly (about 1.5 s). While the rail is hidden, nothing shows, because a lone floating title
+    with no rail would look odd.
+- Replace `TabBar::tooltip_at()` for the collapsed layout, so that the tooltip and the pop-out don't both show.
+- Corners: a native child can't be rounded over the page on Linux (see the comment in
+  `WindowControlsReveal::paintEvent`). On macOS, use `round_appkit_view_corners`. On Linux, either accept square
+  corners or use a punched region (option 2 above).
+
+#### Keyboard navigation in the rail
+
+Tabs have `Qt::NoFocus` today (`TabBar.cpp:778`), so this is new.
+
+- **Getting into the rail:** F6 already cycles focus between the page and the chrome
+  (`is_browser_reserved_shortcut`). Add the rail to that cycle (page → address field → rail → page). With
+  `chrome_auto_hide`, focusing the rail reveals the chrome and holds it (phase 4.4).
+- **In the rail:** the TabBar gets `Qt::StrongFocus` and a "focused index" that is separate from the selected tab.
+  - Up and Down move the focus (Home and End go to the first and last tab), and the pop-out follows it.
+  - Enter or Space selects the focused tab.
+  - Escape returns focus to the page.
+  - Ctrl/Cmd+W closes the focused tab (optional).
+- Paint the focus ring with the accent color, following `QuietDesign.md` ("Accent means you are here").
+- Accessibility: expose the focused tab through `AccessibilityInterface` so that screen readers announce it.
+- Keep this behind `chrome_auto_hide`, or upstream-friendly enough to be harmless in the other layouts.
+
+**Done when:** hovering any favicon shows its title next to it without the page reflowing or flickering, and F6 moves
+focus into the rail, where the arrow keys move between tabs and the focused tab shows its title.
+
+### Phase 4: Auto-hiding chrome revealed by holding Option or Alt (the main work)
+
+#### 4.1 Layout: the page takes the whole window
+
+While `chrome_auto_hide` is on:
+
+- `vertical_tabs_layout_width()` returns 0 and `m_vertical_tabs_reserved_space` is 0 wide, so the page reaches the
+  left edge.
+- `rebuild_page_column()` doesn't add `m_toolbar_placeholder` (the same branch as `toolbar_is_in_sidebar()`), so
+  the page reaches the top edge.
+- The toolbar and the rail are always positioned as **overlays** over the page, like the hover-expanded rail. The
+  page is never resized when the chrome shows or hides. Resizing would reflow the page on every key press.
+
+#### 4.2 New `ChromeReveal` controller (`UI/Qt/ChromeReveal.{h,cpp}`)
+
+It generalises `WindowControlsReveal` to two edges.
+
+- State: `Hidden → Revealing → Shown → Concealing`, plus **`Held`** (kept shown, see 4.4). A single
+  `QVariantAnimation` drives `progress` from 0 to 1. Reveal uses `Motion::SLOW` (220 ms) with `enter_easing()`, and
+  conceal uses `Motion::BASE` (160 ms) with `exit_easing()`. With reduced motion, progress jumps to 0 or 1.
+- `place()`: the toolbar's `y = -(1 - p) * toolbar_height`, and the rail's `x = -(1 - p) * rail_width`. The rail
+  starts below the toolbar, as in the collapsed layout. With "slide only", nothing else is needed. Opacity is
+  covered in 4.3.
+- It updates the page surface's overlay insets (`set_vertical_tab_overlay_insets`, the toolbar equivalent of
+  `m_bookmarks_bar_overlay_height`) every frame, or uses native children (see 4.3).
+- `TabWidget` calls into it from `update_tab_chrome_visibility()` and `place_toolbar_over_page_column()`. It is the
+  only place that decides whether the toolbar and the rail are visible.
+
+#### 4.3 Fading in over the page
+
+The chrome **slides and fades** by default. A setting turns the fade off and leaves only the slide (decided, D8).
+The setting is decided by the user, not detected by the browser.
+
+- New setting `Appearance::fade_chrome` (`"fadeChrome"` in the settings JSON, default `true`), shown on the
+  settings page as "Fade toolbar and tabs in and out". `ChromeReveal` reads it when an animation starts, so changing
+  it takes effect at the next reveal, without a restart.
+- When it is off, `place()` only moves the geometry. No opacity is applied and the page never steps aside.
+- Reduced motion overrides both: no slide and no fade, and the chrome appears at once.
+
+Sliding is easy, because only the geometry changes. A true **fade** (opacity) over the page needs one of these:
+
+- **A. Let the page step aside during the animation only.** Mark the chrome as an overlay for the 220 ms
+  animation (`is_page_covered_by_overlay()` → Qt paints the page). Fade with `QGraphicsOpacityEffect` or painter
+  opacity, then go back to native presentation once the chrome is fully shown or hidden. This works on every
+  platform. It costs CPU for those frames, and there may be a one-frame glitch when the page switches between being
+  drawn natively and by Qt.
+- **B. Native child plus per-platform alpha:** `NSView.alphaValue` on macOS (a small `.mm` helper next to
+  `MacWindow.mm`), and a translucent ARGB buffer on Wayland. This is close to free and smooth, but differs per
+  platform.
+
+Do a time-boxed spike (one day) of A and B on Linux and on macOS. Use B where it works and A elsewhere. The
+`fade_chrome` toggle is what lets the user compare the two on their own machines.
+
+#### 4.4 Input: what "holding Option" means
+
+- **Detection:** in `BrowserWindow::eventFilter` (already installed app-wide), watch *spontaneous*
+  `KeyPress`/`KeyRelease` events for `Qt::Key_Alt`. On macOS, Qt maps Option to `Key_Alt` and reports
+  modifier-only changes as key events. Check this, and if needed add an `NSEvent` local monitor for
+  `NSEventMaskFlagsChanged`.
+- **Hold, not tap or chord:** start a timer (about 120–150 ms, configurable through a `ConfigVariableID` like the
+  hover-expand ones) when Option or Alt goes down **alone**. Reveal only if no other key or mouse button was
+  pressed before it fires. This stops Option+E (é), Alt+F and similar shortcuts from flashing the chrome.
+- **Release** starts the conceal, unless the chrome is **held** (kept shown). It is held while:
+  - the address field has focus. This is triggered by Ctrl/Cmd+L, Ctrl/Cmd+T, F6, or a click in it while revealed.
+    Enter, Escape or focus leaving releases the hold.
+  - a menu or popover from the chrome is open: the Ladybird menu, all tabs, site settings, permission prompt,
+    downloads, a tab context menu.
+  - a tab is being dragged.
+  - the pointer is over the chrome when Option is released (decided, D2). The chrome stays until the pointer
+    leaves it, with the same short grace margin and delay as `WindowControlsReveal` (`CONCEAL_MARGIN`,
+    `CONCEAL_DELAY_MS`).
+  - the chrome is pinned with "Keep Toolbar and Tabs Shown" (D4). While pinned, the chrome stays in place and
+    Option does nothing. The page still doesn't resize, so the chrome covers its edges.
+- **Safety resets:** `WindowDeactivate`, the window losing focus while Option is down, and page fullscreen all
+  conceal and clear the state. This avoids a stuck-revealed state after Cmd+Tab with Option held.
+- Revealing never takes focus from the page. A page also sees the Alt keydown itself, which is the current
+  behaviour and is left alone.
+
+#### 4.5 Conflicts to resolve
+
+- **Linux and Windows:** tapping Alt alone currently reveals the temporary menu bar
+  (`handle_menu_bar_event`). With `chrome_auto_hide` on, turn that off. The app menu stays reachable through the
+  Ladybird button in the revealed toolbar.
+- **macOS traffic lights (decided, D3):** hide them with the toolbar. They sit in the toolbar row. While the chrome
+  is hidden, hide them through `MacWindow.mm` (`[[window standardWindowButton:] setHidden:]`, or `alphaValue`
+  for a fade), and bring them back with the toolbar. Check that full-screen and the green button's hover menu still
+  work when the window is revealed.
+- **Linux client-side window controls and window dragging:** with no toolbar there is nothing to drag. Dragging
+  works while the chrome is revealed (the toolbar has `WINDOW_DRAG_REGION_PROPERTY`). Keep `WindowControlsReveal`'s
+  top-corner hover as a second way to reach the window controls.
+- **Things anchored to the toolbar** (permission prompts, download popovers, find in page, site settings): any of
+  these opening must reveal and hold the chrome. **Permission prompts appear without user action, so they must
+  reveal the chrome on their own.**
+- **Notification bars and the bookmarks bar:** leave them in the page column (they are rare and important), and
+  keep the bookmarks bar default at `Never`.
+- **Page fullscreen:** Option does nothing while a page is fullscreen.
+
+### Phase 5: Polish (optional)
+
+- A 2 px load-progress line along the top edge of the page while the chrome is hidden, because a hidden toolbar
+  otherwise gives no sign that a page is loading.
+- While held, Option could also show the full URL and security state in the toolbar. Hiding the URL is a phishing
+  risk (see section 6).
+- Settings page: a "Hide toolbar and tabs until Option/Alt is held" checkbox wired to `chrome_auto_hide`, beside the
+  "Fade toolbar and tabs in and out" checkbox from 4.3.
+- Record the Homebird changes in `QuietDesign.md`, or in a `HomebirdDesign.md` beside it.
+
+## 5. Files touched (expected)
+
+| File | Change |
+|---|---|
+| `Libraries/LibWebView/Settings.{h,cpp}` | New defaults, `chrome_auto_hide` and `fade_chrome` keys, migration, reveal delay config variable |
+| `Libraries/LibWebView/WebUI/SettingsUI.cpp` | Welcome page doesn't force the sidebar open |
+| `Base/res/ladybird/about-pages/settings/{tabs,appearance}.js` | Hide the removed options, add the auto-hide and fade toggles |
+| `UI/Qt/ChromeLayout.h` | `slim_rail_width` |
+| `UI/Qt/TabBar.{h,cpp}` | Small hooks: no expand, slim metrics, overlay layout, owns `ChromeReveal` and `TabTitlePopout` |
+| `UI/Qt/ChromeReveal.{h,cpp}` *(new)* | Reveal state machine and animation |
+| `UI/Qt/TabTitlePopout.{h,cpp}` *(new)* | Hover and focus title pop-out |
+| `UI/Qt/BrowserWindow.{h,cpp}` | Option/Alt detection, no Alt-tap menu bar in this mode, resets |
+| `UI/Qt/ApplicationActions.cpp`, `UI/Qt/WebContentView.cpp` | Remove or repurpose the sidebar action and its reserved shortcut |
+| `UI/Qt/MacWindow.{h,mm}` | Traffic light visibility, optional flagsChanged monitor and NSView alpha |
+| `UI/Qt/WebContentView*.cpp` | Top inset for the overlay toolbar, mirroring `set_vertical_tab_overlay_insets` |
+| `UI/Qt/CMakeLists.txt` | Add the new sources |
+
+## 6. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Fade over the native page surface stutters or flickers | Spike 4.3 early. Use native alpha (B) where it works. The user can turn the fade off with `fade_chrome`. |
+| Option is a normal typing modifier on macOS (special characters) | Hold delay plus cancel on any other key (4.4) |
+| Stuck-revealed or stuck-hidden after focus changes | Reset on deactivate and fullscreen. Use `QGuiApplication::queryKeyboardModifiers()` as a fallback check. |
+| Upstream merge conflicts in `TabBar.cpp` | New files, small hooks, everything behind `chrome_auto_hide` |
+| No visible URL or lock icon (phishing, "where am I") | Accepted trade-off for this browser. Option shows it instantly. Optional progress line. |
+| Accessibility: hidden chrome is unreachable by keyboard or screen reader | F6, Ctrl/Cmd+L and Ctrl/Cmd+T reveal and hold. Hidden widgets stay in the accessibility tree, or are announced when revealed. |
+| Diverges from QuietDesign "nothing animates on hover" | Deliberate. Document it. |
+
+## 7. Testing
+
+There are no automated tests for Qt chrome in `Tests/`, so most checks are manual. For each phase, test on Linux
+(Wayland and X11 if both are used) and on macOS:
+
+- [ ] A fresh profile opens in the new layout, and an old profile is migrated.
+- [ ] Holding Option or Alt reveals both bars. Release hides them. A quick tap does nothing. Option+E types é
+      without a flash.
+- [ ] Cmd/Ctrl+L reveals and focuses the address field. Typing a URL and pressing Enter navigates and conceals.
+- [ ] Clicking a tab while revealed switches to it. Release conceals.
+- [ ] A permission prompt or download popover reveals and holds the chrome.
+- [ ] Hovering a favicon shows its title. With the rail revealed, Ctrl+Tab briefly shows the new tab's title.
+- [ ] F6 moves focus into the rail. Up and Down move between tabs, and the focused tab shows its title. Enter
+      selects it, and Escape returns to the page.
+- [ ] Pinned tabs, audio and capture badges, the loading ring and drag-reordering still work in the slim rail.
+- [ ] Reduced motion: no slide or fade, the chrome just appears.
+- [ ] `fade_chrome` off: the chrome slides without fading, and the page never steps aside. Toggling it takes effect
+      at the next reveal.
+- [ ] Page fullscreen, window fullscreen, multiple windows, private windows.
+- [ ] No page reflow (check with a page that logs `resize` events) while the chrome reveals.
+- [ ] Unit test in `Tests/LibWebView` for the new settings defaults, the migration and the `chrome_auto_hide`
+      round trip.
+
+## 8. Decisions and open questions
+
+### Decided
+
+- **D1. Key:** Option on macOS, Alt on Linux and Windows. Both are `Qt::Key_Alt` in Qt.
+- **D2. Releasing the key over the chrome:** the chrome stays visible until the pointer leaves it.
+- **D3. macOS traffic lights:** hidden with the toolbar, and revealed with it.
+- **D4. Old sidebar shortcut:** reused as "Keep Toolbar and Tabs Shown", a per-window pin.
+- **D5. Upstream:** Ladybird will keep being merged in. New behaviour goes in new files behind the
+  `chrome_auto_hide` setting, and upstream code paths are guarded rather than deleted.
+- **D6. Title pop-out:** title only.
+- **D7. Focus:** tabs become keyboard-focusable, with arrow keys moving between them in the rail.
+- **D8. Fade:** the chrome slides and fades by default. The `fade_chrome` setting (settings page and settings
+  JSON) turns the fade off, leaving only the slide. There is no automatic detection.
+
+### Open
+
+None.
