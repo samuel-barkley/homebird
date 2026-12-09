@@ -40,6 +40,7 @@
 #if defined(LADYBIRD_HAS_WAYLAND_CLIENT)
 #    include <UI/Qt/WaylandWindow.h>
 #endif
+#include <UI/Qt/TabTitlePopout.h>
 #include <UI/Qt/WindowControlButton.h>
 #include <UI/Qt/WindowControlsReveal.h>
 
@@ -808,7 +809,8 @@ TabBar::TabBar(TabWidget* tab_widget)
 {
     setMouseTracking(true);
     setAcceptDrops(true);
-    setFocusPolicy(Qt::NoFocus);
+    // NB: In the slim rail the tabs can be reached with the keyboard, but a click on one still leaves focus where it was.
+    setFocusPolicy(collapsed_sidebar_is_slim_rail() ? Qt::TabFocus : Qt::NoFocus);
     setIconSize({ 16, 16 });
     setMinimumHeight(HORIZONTAL_TAB_HEIGHT);
     recreate_icons();
@@ -1192,8 +1194,17 @@ bool TabBar::event(QEvent* event)
     return QTabBar::event(event);
 }
 
+QRect TabBar::collapsed_tab_card_rect(int index) const
+{
+    return collapsed_vertical_tab_shape_rect(visual_tab_rect(index));
+}
+
 Optional<ToolTipContent> TabBar::tooltip_at(QPoint position) const
 {
+    // NB: In the slim rail, a tab's title slides out beside it (see TabTitlePopout), so a tooltip would say it twice.
+    if (tab_layout() == TabLayout::VerticalCollapsed && collapsed_sidebar_is_slim_rail())
+        return {};
+
     auto hovered_tab = tab_index_at(position);
     if (hovered_tab < 0)
         return {};
@@ -1601,6 +1612,15 @@ void TabBar::paintEvent(QPaintEvent*)
     m_tabs_with_cut_titles = AK::move(tabs_with_cut_titles);
 
     painter.setClipping(false);
+    // The tab that the keyboard is on has a ring in the accent color.
+    if (m_focused_tab_index >= 0 && m_focused_tab_index < count() && is_collapsed_vertical && hasFocus()) {
+        auto focus_rect = shifted_tab_rect(m_focused_tab_index);
+        if (focus_rect.isValid()) {
+            painter.setClipping(false);
+            ChromeStyle::paint_focus_ring(painter, collapsed_vertical_tab_shape_rect(QRectF(focus_rect)), COLLAPSED_VERTICAL_TAB_RADIUS);
+        }
+    }
+
     // While the strip scrolls, it fades out at each end that has more tabs beyond it.
     if (!is_vertical) {
         auto strip = ChromeStyle::chrome_tab_strip_background(Theme::chrome_palette(*this));
@@ -1782,6 +1802,82 @@ void TabBar::leaveEvent(QEvent* event)
 
     set_hovered_tab_index(-1);
     QTabBar::leaveEvent(event);
+}
+
+bool TabBar::focus_rail()
+{
+    if (!collapsed_sidebar_is_slim_rail() || tab_layout() != TabLayout::VerticalCollapsed || count() == 0 || !isVisible())
+        return false;
+    setFocus(Qt::ShortcutFocusReason);
+    return hasFocus();
+}
+
+void TabBar::focusInEvent(QFocusEvent* event)
+{
+    QTabBar::focusInEvent(event);
+    if (!collapsed_sidebar_is_slim_rail())
+        return;
+    m_focused_tab_index = currentIndex();
+    ensure_tab_visible(m_focused_tab_index);
+    if (m_tab_widget)
+        m_tab_widget->update_tab_title_popout();
+    update();
+}
+
+void TabBar::focusOutEvent(QFocusEvent* event)
+{
+    QTabBar::focusOutEvent(event);
+    m_focused_tab_index = -1;
+    if (m_tab_widget)
+        m_tab_widget->update_tab_title_popout();
+    update();
+}
+
+// Up and Down move among the tabs, and Enter or Space selects the one that has the focus. Escape gives the page back its
+// focus. The title beside the focused tab follows it.
+void TabBar::keyPressEvent(QKeyEvent* event)
+{
+    if (m_focused_tab_index < 0 || !collapsed_sidebar_is_slim_rail() || event->modifiers() != Qt::NoModifier) {
+        QTabBar::keyPressEvent(event);
+        return;
+    }
+
+    auto last_index = count() - 1;
+    auto focus_index = [&](int index) {
+        m_focused_tab_index = clamp(index, 0, last_index);
+        ensure_tab_visible(m_focused_tab_index);
+        if (m_tab_widget)
+            m_tab_widget->update_tab_title_popout();
+        update();
+    };
+
+    switch (event->key()) {
+    case Qt::Key_Up:
+        focus_index(m_focused_tab_index - 1);
+        break;
+    case Qt::Key_Down:
+        focus_index(m_focused_tab_index + 1);
+        break;
+    case Qt::Key_Home:
+        focus_index(0);
+        break;
+    case Qt::Key_End:
+        focus_index(last_index);
+        break;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+    case Qt::Key_Space:
+        setCurrentIndex(m_focused_tab_index);
+        break;
+    case Qt::Key_Escape:
+        if (m_tab_widget && m_tab_widget->on_focus_page_requested)
+            m_tab_widget->on_focus_page_requested();
+        break;
+    default:
+        QTabBar::keyPressEvent(event);
+        return;
+    }
+    event->accept();
 }
 
 void TabBar::mouseReleaseEvent(QMouseEvent* event)
@@ -3020,6 +3116,8 @@ void TabBar::set_hovered_tab_index(int index)
         return;
 
     m_hovered_tab_index = index;
+    if (m_tab_widget)
+        m_tab_widget->update_tab_title_popout();
     update_tab_button_geometry();
     // A tab's hover fill fades in, but disappears at once when the pointer leaves.
     start_hover_animation(index, 1.0);
@@ -3478,6 +3576,11 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
         m_close_window_button = window_control_buttons.close;
         m_window_controls_reveal = new WindowControlsReveal(*this, *m_page_column);
     }
+    m_tab_title_popout = new TabTitlePopout(*this);
+    m_tab_title_popout->on_page_uncovered = [this] {
+        if (auto* current = m_stacked_widget ? static_cast<Tab*>(m_stacked_widget->currentWidget()) : nullptr)
+            current->view().present_current_frame_again();
+    };
 
     recreate_icons();
 
@@ -5690,6 +5793,23 @@ void TabWidget::update_tab_button_visibility()
     if (m_tab_bar->tab_layout() == TabLayout::Horizontal)
         update_tab_layout();
     m_tab_bar->refresh_tab_layout();
+}
+
+void TabWidget::update_tab_title_popout()
+{
+    if (!m_tab_title_popout)
+        return;
+
+    auto index = m_tab_bar->hovered_tab_index() >= 0 ? m_tab_bar->hovered_tab_index() : m_tab_bar->focused_tab_index();
+    auto is_in_slim_rail = m_tab_bar->tab_layout() == TabLayout::VerticalCollapsed && collapsed_sidebar_is_slim_rail();
+    if (!is_in_slim_rail || !m_tab_bar_visible || index < 0 || index >= m_tab_bar->count() || m_tab_bar->is_dragging_tab()) {
+        m_tab_title_popout->hide_soon();
+        return;
+    }
+
+    auto card = m_tab_bar->collapsed_tab_card_rect(index);
+    card.moveTopLeft(m_tab_bar->mapTo(this, card.topLeft()));
+    m_tab_title_popout->show_for(m_tab_bar->tabText(index), card, index == m_tab_bar->currentIndex());
 }
 
 void TabWidget::update_tab_chrome_visibility()

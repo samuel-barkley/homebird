@@ -461,6 +461,10 @@ BrowserWindow::BrowserWindow(Vector<URL::URL> const& initial_urls, IsPopupWindow
     m_tabs_container->on_vertical_tabs_toggle_requested = [this] {
         toggle_sidebar();
     };
+    m_tabs_container->on_focus_page_requested = [this] {
+        if (m_current_tab)
+            m_current_tab->view().setFocus(Qt::ShortcutFocusReason);
+    };
     update_tabs_display();
 
     m_screen_observer = new WindowScreenObserver(*this);
@@ -2012,10 +2016,15 @@ void BrowserWindow::move_focus_between_chrome_and_page()
 {
     if (!m_current_tab)
         return;
-    if (m_current_tab->view().hasFocus())
+    if (m_current_tab->view().hasFocus()) {
         m_current_tab->focus_location_editor();
-    else
-        m_current_tab->view().setFocus(Qt::ShortcutFocusReason);
+        return;
+    }
+    // NB: With the slim rail, focus goes from the page to the address field, then to the rail, then back to the page.
+    auto* tab_bar = m_tabs_container->tab_bar();
+    if (tab_bar && !tab_bar->hasFocus() && tab_bar->focus_rail())
+        return;
+    m_current_tab->view().setFocus(Qt::ShortcutFocusReason);
 }
 
 void BrowserWindow::open_next_tab()

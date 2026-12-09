@@ -1302,6 +1302,11 @@ Optional<WebContentView::Paintable> WebContentView::current_paintable() const
     };
 }
 
+void WebContentView::present_current_frame_again()
+{
+    schedule_repaint();
+}
+
 void WebContentView::schedule_repaint()
 {
 #if defined(LADYBIRD_QT_USE_VULKAN_WINDOW)

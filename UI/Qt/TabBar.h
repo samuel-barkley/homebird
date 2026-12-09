@@ -64,6 +64,7 @@ class LadybirdButton;
 class TabBarButton;
 class TabCaptureIndicator;
 class TabWidget;
+class TabTitlePopout;
 class WindowControlsReveal;
 
 static constexpr int TAB_ICON_SIZE = 16;
@@ -92,6 +93,15 @@ public:
     void set_available_width(int width);
 
     Optional<ToolTipContent> tooltip_at(QPoint) const;
+
+    int hovered_tab_index() const { return m_hovered_tab_index; }
+    // In the slim rail, the keyboard moves among the tabs without selecting them. -1 while the rail doesn't have focus.
+    int focused_tab_index() const { return m_focused_tab_index; }
+    // Gives the rail the keyboard's focus, on the selected tab. Returns false where the rail can't take it.
+    bool focus_rail();
+    bool is_dragging_tab() const { return dragged_tab_index().has_value(); }
+    // The card that a tab has in the collapsed sidebar, in this widget's coordinates.
+    QRect collapsed_tab_card_rect(int index) const;
 
     TabWidget* tab_widget() const { return m_tab_widget; }
     TabLayout tab_layout() const { return m_tab_layout; }
@@ -145,6 +155,9 @@ private:
     virtual bool eventFilter(QObject*, QEvent*) override;
     virtual void enterEvent(QEnterEvent*) override;
     virtual void leaveEvent(QEvent*) override;
+    virtual void focusInEvent(QFocusEvent*) override;
+    virtual void focusOutEvent(QFocusEvent*) override;
+    virtual void keyPressEvent(QKeyEvent*) override;
     virtual void mouseDoubleClickEvent(QMouseEvent*) override;
     virtual void mousePressEvent(QMouseEvent*) override;
     virtual void mouseMoveEvent(QMouseEvent*) override;
@@ -254,6 +267,7 @@ private:
     Optional<int> m_locked_tab_width;
     QTimer* m_tab_width_unlock_timer { nullptr };
     int m_hovered_tab_index { -1 };
+    int m_focused_tab_index { -1 };
     int m_hover_animation_tab_index { -1 };
     int m_scroll_offset { 0 };
     qreal m_hover_progress { 0.0 };
@@ -372,6 +386,8 @@ public:
     void set_vertical_tabs_expanded(bool);
     void set_vertical_tabs_expand_on_hover(bool);
     Function<void()> on_vertical_tabs_toggle_requested;
+    // Escape in the rail gives the page back its focus.
+    Function<void()> on_focus_page_requested;
     // How strongly the vertical tabs' titles show, which they don't for long once the sidebar starts to collapse.
     qreal vertical_tab_title_opacity() const;
     bool vertical_tabs_are_toggling() const { return m_vertical_tabs_toggling; }
@@ -381,6 +397,8 @@ public:
     void set_vertical_tabs_position(WebView::VerticalTabsPosition);
     bool can_expand_vertical_tabs_on_hover() const;
     void update_tab_button_visibility();
+    // Shows or hides the title beside the tab that the pointer is on, in the slim rail.
+    void update_tab_title_popout();
     void update_tab_layout();
     void place_horizontal_new_tab_button();
     int horizontal_tab_strip_drag_space() const;
@@ -493,6 +511,7 @@ private:
     QToolButton* m_close_window_button { nullptr };
     QWidget* m_window_controls { nullptr };
     WindowControlsReveal* m_window_controls_reveal { nullptr };
+    TabTitlePopout* m_tab_title_popout { nullptr };
     WindowToolbar* m_toolbar { nullptr };
     BookmarksBarContainer* m_bookmarks_bar { nullptr };
     QWidget* m_notification_bar_column { nullptr };

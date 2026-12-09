@@ -155,6 +155,8 @@ public:
     void set_device_pixel_ratio(double);
     void set_vertical_tab_overlay_insets(int left, int right);
     void set_bookmarks_bar_overlay_height(int);
+    // Presents the page's current frame again, for chrome that covered a part of it and no longer does.
+    void present_current_frame_again();
     // How much the page is dimmed under a page dialog, from 0 to 1, where the page is presented above anything Qt paints
     // over it.
     void set_page_dim(qreal);
