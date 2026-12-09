@@ -110,6 +110,33 @@ toolbar, the rail and the title pop-out) must be one of these:
 **Done when:** a fresh profile opens with the left rail collapsed and the toolbar on top, no toggle button is
 visible, and nothing (menu, shortcut, hover, settings) opens the sidebar.
 
+**Status: implemented and checked on Linux (not committed).** What was built, where it differs from the steps above:
+
+- **New setting:** `TabSettings::chrome_auto_hide` (`"chromeAutoHide"`, default `true`). It has no settings-page
+  control. It is a development switch, edited in `Settings.json`, and takes effect on restart.
+- **Stored values are ignored, not migrated (step 5):** `apply_chrome_auto_hide()` in `Settings.cpp` forces
+  `vertical_tabs_expanded`, `vertical_tabs_expand_on_hover` and `everything_in_sidebar` to false on load and in
+  `set_tab_settings()`. A stored layout choice (`verticalTabsEnabled`, `verticalTabsPosition`) is kept, so a profile
+  that chose tabs on top stays on top. Those three stored values are overwritten with false on the next save, so
+  they do not come back if `chromeAutoHide` is later turned off.
+- **Sidebar button (step 3):** `Appearance::show_sidebar_button` is kept as stored, and `TabWidget` ignores it while
+  `chrome_auto_hide` is on (`sidebar_button_is_wanted()` in `TabBar.cpp`).
+- **Toggle action (step 4):** hidden in `Application::update_vertical_tabs_action()`, and `BrowserWindow::
+  toggle_sidebar()` returns early, so the shortcut and the toggle button do nothing. Its shortcut and its entry in
+  `is_browser_reserved_shortcut()` are untouched.
+- **UI:** the settings page hides expand-on-hover, the sidebar button and "Everything in the sidebar", the welcome
+  page hides "Everything in the sidebar", and the window context menu hides "In the Sidebar".
+- **Test:** `Tests/LibWebView/TestTabSettings.cpp` (5 cases) covers the defaults, ignored stored values, a kept
+  layout choice, the switch off, and persistence. It passes (`ctest -R LibWebView`).
+- **Checked by hand** on the virtual display with a profile that had `verticalTabsExpanded`, expand-on-hover and the
+  sidebar button all stored as on: the rail opens collapsed with no toggle button, Ctrl+Shift+S and hovering do
+  nothing, and picking layouts on the welcome page leaves the sidebar collapsed.
+- **Lint:** `Meta/lint-ci.sh <changed files>` passes, including clang-format 22 and prettier 3. One entry still
+  prints FAIL while the work is uncommitted, because that step ends in `git diff --exit-code`. It goes away once the
+  changes are committed.
+- **Not checked:** macOS, and a truly fresh profile on the real Wayland session.
+- **Still visible by design:** the toolbar's all-tabs button, and the toolbar itself, until phase 4.
+
 ### Phase 2: Slim, favicon-wide rail
 
 1. Add `slim_rail_width` to `BrowserChromeLayoutPolicy` (`ChromeLayout.h`). The target is the favicon (16) plus the
@@ -122,6 +149,23 @@ visible, and nothing (menu, shortcut, hover, settings) opens the sidebar.
 
 **Done when:** the rail is favicon-wide, every per-tab indicator is still readable, and a drag-reordered tab still
 lands where it is dropped.
+
+**Status: implemented, only partly checked (not committed).**
+
+- **Width:** `slim_rail_width = 34` in `BrowserChromeLayoutPolicy`. In `TabBar.cpp` the collapsed rail's width, side
+  margin (3), card inset (2) and badge size (16, outset 1,1) switch to slim values at run time while
+  `chrome_auto_hide` is on (`collapsed_vertical_tabs_width()` and its neighbours). With it off, the upstream
+  52 px values apply. The selected tab's card is 24 px wide around the 16 px favicon.
+- **Badges:** the old 18 px badges hung 2 px off the favicon's corners, which a 34 px rail would clip. The slim ones
+  are 16 px and sit 1 px off the corners.
+- **Checked (Linux, X11 virtual display):** the rail is 34 px, and the selected card is evenly padded and unclipped
+  with one to four tabs. A loading tab's ring stays inside its card. The hover close badge sits on the favicon's top
+  left corner, fully visible, and overlaps the tab above by about 1 px, as the old badge did. A pinned tab shows as a
+  tile above a separator, and the normal tabs and the new tab button follow it. Dragging a tab from second to third
+  place among the normal tabs lands in the right place with no leftover gap. The lint passes.
+- **Not checked yet:** the audio, microphone and camera badges (they need a page that plays sound or opens a device,
+  which the virtual display doesn't have), a tab dragged into or out of the pinned area, a window shorter than the
+  tabs (scrolling), and macOS.
 
 ### Phase 3: Tab title pop-out on hover or focus
 
