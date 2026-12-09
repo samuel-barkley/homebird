@@ -39,6 +39,8 @@ static constexpr bool use_native_macos_window_controls()
 struct BrowserChromeLayoutPolicy {
     int expanded_sidebar_width;
     int collapsed_sidebar_width;
+    // Homebird: the collapsed sidebar is only as wide as a favicon (16) and the card that the selected tab gets around it.
+    int slim_rail_width;
     int toolbar_height;
 };
 
@@ -47,6 +49,7 @@ static constexpr BrowserChromeLayoutPolicy browser_chrome_layout_policy()
     return {
         .expanded_sidebar_width = 236,
         .collapsed_sidebar_width = 52,
+        .slim_rail_width = 34,
         .toolbar_height = 40,
     };
 }

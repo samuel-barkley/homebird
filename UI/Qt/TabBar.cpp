@@ -143,6 +143,12 @@ static constexpr int VERTICAL_TABS_TOP_MARGIN = 8;
 static constexpr int VERTICAL_TABS_TOGGLE_BUTTON_SIZE = 32;
 // Beside the collapsed sidebar, the toggle sits in the toolbar and is as large as the toolbar's buttons.
 static constexpr QSize COLLAPSED_VERTICAL_TABS_TOGGLE_BUTTON_SIZE { 32, 28 };
+// Homebird: while the chrome hides itself, the collapsed sidebar is a slim rail, as wide as a favicon with the room that
+// the selected tab's card leaves around it. The card is 24 px wide, and a tab's badges stay inside the rail.
+static constexpr int SLIM_RAIL_SIDE_MARGIN = 3;
+static constexpr int SLIM_RAIL_TAB_CARD_INSET = 2;
+static constexpr int SLIM_RAIL_BADGE_SIZE = 16;
+static constexpr QPoint SLIM_RAIL_BADGE_CORNER_OUTSET { 1, 1 };
 // The collapsed sidebar's corner below the toolbar, beside the page, is as round as the page's own corners.
 static constexpr int TAB_CARD_SHAPE_HORIZONTAL_INSET = 5;
 // A vertical tab's card fills its row, but for the point between it and the next.
@@ -315,21 +321,48 @@ static void clear_layout(QLayout& layout)
         delete item;
 }
 
-static constexpr int vertical_tabs_side_margin(bool expanded)
+static bool collapsed_sidebar_is_slim_rail()
 {
-    return expanded ? VERTICAL_TABS_EXPANDED_SIDE_MARGIN : VERTICAL_TABS_COLLAPSED_SIDE_MARGIN;
+    return Application::settings().tab_settings().chrome_auto_hide;
 }
 
-static constexpr int vertical_tabs_horizontal_margin_width(TabLayout tab_layout)
+static int collapsed_vertical_tabs_width()
+{
+    return collapsed_sidebar_is_slim_rail() ? browser_chrome_layout_policy().slim_rail_width : VERTICAL_TABS_COLLAPSED_WIDTH;
+}
+
+static int collapsed_vertical_tab_card_inset()
+{
+    return collapsed_sidebar_is_slim_rail() ? SLIM_RAIL_TAB_CARD_INSET : COLLAPSED_VERTICAL_TAB_CARD_INSET;
+}
+
+static int rail_badge_size()
+{
+    return collapsed_sidebar_is_slim_rail() ? SLIM_RAIL_BADGE_SIZE : RAIL_BADGE_SIZE;
+}
+
+static QPoint rail_badge_corner_outset()
+{
+    return collapsed_sidebar_is_slim_rail() ? SLIM_RAIL_BADGE_CORNER_OUTSET : RAIL_BADGE_CORNER_OUTSET;
+}
+
+static int vertical_tabs_side_margin(bool expanded)
+{
+    if (expanded)
+        return VERTICAL_TABS_EXPANDED_SIDE_MARGIN;
+    return collapsed_sidebar_is_slim_rail() ? SLIM_RAIL_SIDE_MARGIN : VERTICAL_TABS_COLLAPSED_SIDE_MARGIN;
+}
+
+static int vertical_tabs_horizontal_margin_width(TabLayout tab_layout)
 {
     return vertical_tabs_side_margin(tab_layout != TabLayout::VerticalCollapsed) * 2;
 }
 
-static constexpr int vertical_tab_width(int available_width, TabLayout tab_layout)
+static int vertical_tab_width(int available_width, TabLayout tab_layout)
 {
     if (available_width > 0)
         return available_width;
-    auto width = tab_layout == TabLayout::VerticalCollapsed ? VERTICAL_TABS_COLLAPSED_WIDTH : VERTICAL_TABS_DEFAULT_EXPANDED_WIDTH;
+    auto width = tab_layout == TabLayout::VerticalCollapsed ? collapsed_vertical_tabs_width() : VERTICAL_TABS_DEFAULT_EXPANDED_WIDTH;
     return width - vertical_tabs_horizontal_margin_width(tab_layout);
 }
 
@@ -574,12 +607,12 @@ static void paint_selected_vertical_tab(QPainter& painter, QPalette const& palet
 
 static QRectF collapsed_vertical_tab_shape_rect(QRectF const& rect)
 {
-    return rect.adjusted(COLLAPSED_VERTICAL_TAB_CARD_INSET, TAB_CARD_SHAPE_TOP_INSET, -COLLAPSED_VERTICAL_TAB_CARD_INSET, -TAB_CARD_SHAPE_BOTTOM_INSET);
+    return rect.adjusted(collapsed_vertical_tab_card_inset(), TAB_CARD_SHAPE_TOP_INSET, -collapsed_vertical_tab_card_inset(), -TAB_CARD_SHAPE_BOTTOM_INSET);
 }
 
 static QRect collapsed_vertical_tab_shape_rect(QRect const& rect)
 {
-    return rect.adjusted(COLLAPSED_VERTICAL_TAB_CARD_INSET, TAB_CARD_SHAPE_TOP_INSET, -COLLAPSED_VERTICAL_TAB_CARD_INSET, -TAB_CARD_SHAPE_BOTTOM_INSET);
+    return rect.adjusted(collapsed_vertical_tab_card_inset(), TAB_CARD_SHAPE_TOP_INSET, -collapsed_vertical_tab_card_inset(), -TAB_CARD_SHAPE_BOTTOM_INSET);
 }
 
 class NewTabButton final : public QToolButton {
@@ -3215,13 +3248,14 @@ void TabBar::update_tab_button_geometry()
         auto icon_center = QRectF(shape_rect).center();
         QPoint icon_top_left { qRound(icon_center.x()) - (TAB_ICON_SIZE / 2), qRound(icon_center.y()) - (TAB_ICON_SIZE / 2) };
         auto is_close_button = button == tab_close_button(index);
-        auto badge_center = icon_top_left + QPoint(TAB_ICON_SIZE, TAB_ICON_SIZE) + RAIL_BADGE_CORNER_OUTSET;
+        auto outset = rail_badge_corner_outset();
+        auto badge_center = icon_top_left + QPoint(TAB_ICON_SIZE, TAB_ICON_SIZE) + outset;
         if (is_close_button)
-            badge_center = icon_top_left - RAIL_BADGE_CORNER_OUTSET;
+            badge_center = icon_top_left - outset;
         else if (button == microphone_indicator(index))
-            badge_center = icon_top_left + QPoint(-RAIL_BADGE_CORNER_OUTSET.x(), TAB_ICON_SIZE + RAIL_BADGE_CORNER_OUTSET.y());
+            badge_center = icon_top_left + QPoint(-outset.x(), TAB_ICON_SIZE + outset.y());
         else if (button == camera_indicator(index))
-            badge_center = icon_top_left + QPoint(TAB_ICON_SIZE + RAIL_BADGE_CORNER_OUTSET.x(), -RAIL_BADGE_CORNER_OUTSET.y());
+            badge_center = icon_top_left + QPoint(TAB_ICON_SIZE + outset.x(), -outset.y());
         auto button_position = badge_center - QPoint(button_size.width() / 2, button_size.height() / 2);
 
         // NB: As above, move the button before showing it.
@@ -3914,7 +3948,7 @@ void TabWidget::set_vertical_tabs_expanded(bool expanded)
     // switches at once and widens over the page.
     m_vertical_tabs_toggle_from_width = current_vertical_tabs_width();
     m_vertical_tabs_toggle_layout_width = vertical_tabs_layout_width();
-    m_vertical_tabs_toggle_to_width = expanded ? m_vertical_tabs_expanded_width : VERTICAL_TABS_COLLAPSED_WIDTH;
+    m_vertical_tabs_toggle_to_width = expanded ? m_vertical_tabs_expanded_width : collapsed_vertical_tabs_width();
     set_vertical_tabs_hover_expanded(false);
     if (expanded)
         m_vertical_tabs_expanded = true;
@@ -4610,7 +4644,7 @@ int TabWidget::vertical_tabs_layout_width() const
     // NB: While the sidebar opens or closes, the page keeps its room, and resizes once at the end.
     if (m_vertical_tabs_toggling)
         return m_vertical_tabs_toggle_layout_width;
-    return m_vertical_tabs_expanded ? m_vertical_tabs_expanded_width : VERTICAL_TABS_COLLAPSED_WIDTH;
+    return m_vertical_tabs_expanded ? m_vertical_tabs_expanded_width : collapsed_vertical_tabs_width();
 }
 
 bool TabWidget::should_show_window_controls_in_tab_toolbar() const
@@ -5058,14 +5092,14 @@ void TabWidget::place_sidebar_toggle_in_corner()
     auto center_y = footer_top + footer_height / 2;
     if (m_show_sidebar_button) {
         auto size = COLLAPSED_VERTICAL_TABS_TOGGLE_BUTTON_SIZE;
-        m_vertical_tabs_toggle_button->move((VERTICAL_TABS_COLLAPSED_WIDTH - size.width()) / 2, center_y - size.height() / 2);
+        m_vertical_tabs_toggle_button->move((collapsed_vertical_tabs_width() - size.width()) / 2, center_y - size.height() / 2);
         m_vertical_tabs_toggle_button->raise();
     }
 
     // Hover expansion keeps the toolbar in its row, so the sidebar places its bookmarks button itself.
     if (m_bookmarks_menu_button->parentWidget() != m_vertical_tab_bar_column)
         return;
-    auto bookmarks_x = (VERTICAL_TABS_COLLAPSED_WIDTH - m_bookmarks_menu_button->width()) / 2;
+    auto bookmarks_x = (collapsed_vertical_tabs_width() - m_bookmarks_menu_button->width()) / 2;
     if (m_show_sidebar_button) {
         if (vertical_tabs_effectively_expanded())
             bookmarks_x = m_vertical_tabs_toggle_button->geometry().right() + 1;
@@ -5111,7 +5145,7 @@ void TabWidget::place_all_tabs_and_sidebar_toggle()
         // With the toggle hidden, center the first footer button where the toggle would be.
         auto first_footer_button_x = m_show_sidebar_button
             ? m_vertical_tabs_toggle_button->geometry().right() + 1
-            : (VERTICAL_TABS_COLLAPSED_WIDTH - ALL_TABS_BUTTON_SIZE.width()) / 2;
+            : (collapsed_vertical_tabs_width() - ALL_TABS_BUTTON_SIZE.width()) / 2;
         m_toolbar->set_sidebar_footer_leading_room(first_footer_button_x - vertical_tabs_side_margin(true));
     }
 
@@ -5448,9 +5482,9 @@ int TabWidget::current_vertical_tabs_width() const
     if (m_vertical_tabs_toggling)
         return m_vertical_tabs_toggle_from_width + qRound((m_vertical_tabs_toggle_to_width - m_vertical_tabs_toggle_from_width) * m_vertical_tabs_toggle_progress);
     if (m_vertical_tabs_hover_expanded)
-        return VERTICAL_TABS_COLLAPSED_WIDTH + qRound((m_vertical_tabs_expanded_width - VERTICAL_TABS_COLLAPSED_WIDTH) * m_vertical_tabs_hover_expand_progress);
+        return collapsed_vertical_tabs_width() + qRound((m_vertical_tabs_expanded_width - collapsed_vertical_tabs_width()) * m_vertical_tabs_hover_expand_progress);
 
-    return vertical_tabs_effectively_expanded() ? m_vertical_tabs_expanded_width : VERTICAL_TABS_COLLAPSED_WIDTH;
+    return vertical_tabs_effectively_expanded() ? m_vertical_tabs_expanded_width : collapsed_vertical_tabs_width();
 }
 
 void TabWidget::apply_vertical_tabs_expanded_width(int width)
@@ -5884,7 +5918,7 @@ void TabBarButton::update_size()
         }
         break;
     case Placement::RailBadge:
-        setFixedSize(RAIL_BADGE_SIZE, RAIL_BADGE_SIZE);
+        setFixedSize(rail_badge_size(), rail_badge_size());
         icon_size = m_role == Role::Close ? RAIL_BADGE_CLOSE_ICON_SIZE : RAIL_BADGE_AUDIO_ICON_SIZE;
         break;
     }
@@ -6053,7 +6087,7 @@ void TabCaptureIndicator::set_placement(TabBarButton::Placement placement)
         setFixedSize(SIDEBAR_ROW_AUDIO_ICON_SIZE, SIDEBAR_ROW_AUDIO_BUTTON_SIZE);
         break;
     case TabBarButton::Placement::RailBadge:
-        setFixedSize(RAIL_BADGE_SIZE, RAIL_BADGE_SIZE);
+        setFixedSize(rail_badge_size(), rail_badge_size());
         break;
     }
     update();
