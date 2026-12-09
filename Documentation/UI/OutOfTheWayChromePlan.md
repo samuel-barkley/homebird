@@ -158,14 +158,13 @@ lands where it is dropped.
   52 px values apply. The selected tab's card is 24 px wide around the 16 px favicon.
 - **Badges:** the old 18 px badges hung 2 px off the favicon's corners, which a 34 px rail would clip. The slim ones
   are 16 px and sit 1 px off the corners.
-- **Checked (Linux, X11 virtual display):** the rail is 34 px, and the selected card is evenly padded and unclipped
-  with one to four tabs. A loading tab's ring stays inside its card. The hover close badge sits on the favicon's top
-  left corner, fully visible, and overlaps the tab above by about 1 px, as the old badge did. A pinned tab shows as a
-  tile above a separator, and the normal tabs and the new tab button follow it. Dragging a tab from second to third
-  place among the normal tabs lands in the right place with no leftover gap. The lint passes.
-- **Not checked yet:** the audio, microphone and camera badges (they need a page that plays sound or opens a device,
-  which the virtual display doesn't have), a tab dragged into or out of the pinned area, a window shorter than the
-  tabs (scrolling), and macOS.
+- **Checked (Linux, X11 virtual display, by looking at screenshots):** the rail is 34 px. With a pinned tile, a
+  separator, two normal tabs and the new tab button, the selected card is evenly padded and nothing is clipped. The
+  hover close badge sits on the favicon's top-left corner, fully visible. The lint passes.
+- **Not checked yet:** a loading tab's ring, dragging a tab to reorder (an earlier note here said both were fine, but
+  that rested on image descriptions that did not come back, so it is withdrawn), the audio, microphone and camera
+  badges (the virtual display has no sound or camera), a tab dragged into or out of the pinned area, a window shorter
+  than the tabs (scrolling), and macOS.
 
 ### Phase 3: Tab title pop-out on hover or focus
 
@@ -207,6 +206,41 @@ Tabs have `Qt::NoFocus` today (`TabBar.cpp:778`), so this is new.
 
 **Done when:** hovering any favicon shows its title next to it without the page reflowing or flickering, and F6 moves
 focus into the rail, where the arrow keys move between tabs and the focused tab shows its title.
+
+**Status: implemented and checked on the Linux X11 virtual display, uncommitted.**
+
+- **New:** `UI/Qt/TabTitlePopout.{h,cpp}`, a native child of `TabWidget` (as `WindowControlsReveal` is). It starts at
+  the tab card's right edge, is as tall as the card, and shows the title only, in the chrome title font. The fill is
+  the selected card's, or the hover fill laid over the rail's color (a native surface is opaque). It has square
+  corners and a 1 px outline. A title too long for it (320 px at most) fades out at its end. It is transparent to the
+  mouse.
+- **Hooks (all behind `chrome_auto_hide`):** `TabBar::set_hovered_tab_index()` and the keyboard focus call
+  `TabWidget::update_tab_title_popout()`. `TabBar::tooltip_at()` returns nothing in the slim rail, so there is no
+  tooltip as well. The pop-out goes 60 ms after the pointer leaves, so crossing from one tab to the next doesn't flash.
+  It is not shown while a tab is being dragged.
+- **Keyboard:** the `TabBar` takes focus by Tab key or F6 (not by a click). F6 now goes page, address field, rail,
+  page (`BrowserWindow::move_focus_between_chrome_and_page()`). In the rail, Up, Down, Home and End move a focus ring
+  and the title follows it, Enter or Space selects the focused tab (which gives focus to its page), and Escape gives
+  focus back to the page (`TabWidget::on_focus_page_requested`). Moving the focus does not select a tab.
+- **Page redraw:** when the pop-out leaves a part of the page, `WebContentView::present_current_frame_again()` (a new
+  public one-liner around `schedule_repaint()`) presents the page's last frame again so no picture of the title stays
+  behind. It does not re-render the page.
+- **Checked** by pointer and key input on the virtual display, reading the X server's window state and pixels, and
+  looking at screenshots: hover on the pinned tile and on normal tabs shows the right title beside the right tab, in
+  an unbroken run of 8 pointer moves among tabs and the page. F6 twice puts the ring and title on the selected tab,
+  Up and Home move them, Enter selects the pinned tab, and Escape hides the title and returns focus to the page.
+  The pop-out window is unmapped afterward, and the page's pixels are clear. The lint passes.
+- **Known:** on this display the title's picture can stay up to about 0.5 s after the pointer leaves, until the page
+  presents its next frame. Once, in an earlier run, two stale titles stayed for seconds. I could not repeat it in 16
+  more tries. The `computer_use` screenshot tool also returned stale images several times, so check state with
+  `xwininfo -id` (Map State) and `import -window`.
+- **Not done yet (in the spec above):** the title shown for about 1.5 s after Ctrl+Tab or Ctrl+1…9 (it needs the
+  chrome revealed, so it waits for phase 4), the accent-colored focus ring (it uses the theme's focus ring now), the
+  `AccessibilityInterface` entry for the focused tab, the optional Ctrl+W on the focused tab, rounded corners on
+  macOS, and keeping the rail's focus ring and title in step when a tab closes under the focus.
+- **Not checked yet:** the Wayland session (the pop-out is a native child there too, but the page is a Vulkan
+  subsurface, so a stale picture could look different), macOS, long titles that fade, a rail scrolled with many
+  tabs, and the focus ring's contrast (it is faint on the dark rail).
 
 ### Phase 4: Auto-hiding chrome revealed by holding Option or Alt (the main work)
 
