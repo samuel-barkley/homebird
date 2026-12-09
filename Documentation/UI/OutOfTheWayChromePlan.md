@@ -244,6 +244,58 @@ focus into the rail, where the arrow keys move between tabs and the focused tab 
 
 ### Phase 4: Auto-hiding chrome revealed by holding Option or Alt (the main work)
 
+**Build order.** Each slice leaves a working browser and is committed on its own.
+
+- **4a. Slide only (implemented, checked on Linux X11):** 4.1 layout, the `ChromeReveal` controller
+  without a fade, and Option/Alt hold detection with its delay, release, and the safety resets. The rail and toolbar
+  are the overlays, shown through the page surface's inset strips. See "Status of 4a" below.
+- **4b. Holds and conflicts:** the holds of 4.4 (address field, menus, drag, pointer over the chrome, the pin), the Alt
+  menu bar of 4.5, prompts and popovers revealing the chrome, page fullscreen, the reveal delay as a config variable.
+- **4c. Fade:** the spike of 4.3, the `fade_chrome` setting and its settings-page checkbox.
+- **4d. macOS:** traffic lights, native alpha, the `flagsChanged` check. Needs a Mac, so it is not checked here.
+- **4e. Title after Ctrl+Tab and the loose ends from phase 3.**
+
+**Status of 4a.**
+
+- **Built:** `UI/Qt/ChromeReveal.{h,cpp}` (new) holds the state (`Hidden`, `Revealing`, `Shown`, `Concealing`), the
+  progress from 0 to 1, and the holds (`ChromeHold::Key`, `ChromeHold::Focus`). Reveal takes `Motion::SLOW` and
+  conceal `Motion::BASE`, scaled by how far there is left to go, and with reduced motion they jump. `TabWidget`
+  places everything by its progress in `place_auto_hiding_chrome()`: the toolbar's `y`, the rail's `x` (below the
+  toolbar's bottom edge), and the page's insets. `chrome_auto_hides()` is the one test for the mode.
+- **Layout:** `vertical_tabs_layout_width()` returns 0, and the toolbar is no longer added to the main layout, so the
+  page fills the window. The page's top inset is new: `WebContentView::set_chrome_overlay_top()`, taken with the
+  bookmarks bar's (`top_overlay_height()` is the larger). The rail's left inset adds the shown part of the rail to the
+  hover-expand one.
+- **Only where it can work:** `chrome_auto_hides()` is true only with the Vulkan page window
+  (`LADYBIRD_QT_USE_VULKAN_WINDOW`), which can leave strips to Qt. macOS and Windows keep their always-shown chrome
+  until 4d. With tabs on top (`verticalTabsEnabled` false), the chrome is also always shown. **Assumption to confirm:**
+  auto-hide is only for the left rail.
+- **Input:** `BrowserWindow::handle_chrome_reveal_event()`. Option/Alt down alone for 130 ms (a constant,
+  `KEY_HOLD_DELAY_MS`; the config variable is in 4b) reveals, release conceals, another key or a mouse press before
+  the delay cancels it, and the window deactivating or hiding resets it. Tapping Alt no longer shows the temporary
+  menu bar while this mode is on.
+- **Focus hold:** the chrome stays while the address field or the rail has the keyboard focus. The address field is not
+  in the toolbar (it lies over the page in its own panel), so it is tested by type.
+- **Checked** on a virtual X display (Xvfb with xfwm4, not the Wayland session), by reading pixels of the window
+  against the page's own color, and by a page that counts `resize` events:
+  - at start nothing is shown, and the page reaches the top-left corner;
+  - Alt held 600 ms shows both, release hides both; a 60 ms tap, and Alt+E 40 ms apart, show nothing; Alt held and
+    then E pressed stays shown until release;
+  - Ctrl+L shows and holds while typing, Escape (twice: the first closes the suggestions) and a click on the page
+    hide it; Enter on a URL hides it; Ctrl+T shows it and Enter hides it;
+  - F6 goes page, address field, rail, page, and the chrome stays while either has focus;
+  - the page logged 0 `resize` events throughout;
+  - with `chromeAutoHide` off, the old always-shown layout and open sidebar are unchanged (the page is 948 px wide).
+- **Measured:** the toolbar is 41 px high and the rail 34 px wide with a 1 px edge line, and the rail starts at the
+  toolbar's bottom edge.
+- **Not checked yet:** the Wayland session (the mask works there only with alpha blending), moving the pointer onto
+  the chrome and clicking a tab while the key is down (an X window manager takes Alt+click to move the window),
+  the look while it slides (only the end states were read), several windows, private windows, and page fullscreen.
+- **Known gaps (4b onward):** the toolbar and the rail have no edge line against the page where they meet it (the
+  separators are off in this mode), the chrome hides when the key comes up even with the pointer over it (D2), and
+  menus, popovers, permission prompts and drags don't hold it. The window controls and the drag area go with the
+  toolbar.
+
 #### 4.1 Layout: the page takes the whole window
 
 While `chrome_auto_hide` is on:
