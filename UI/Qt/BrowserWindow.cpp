@@ -729,8 +729,12 @@ void BrowserWindow::show_window_context_menu(QPoint global_position)
     m_reopen_closed_tab_action->setEnabled(session().has_closed_units());
     m_always_on_top_action->setChecked(windowFlags().testFlag(Qt::WindowStaysOnTopHint));
     auto current_tab_layout = to_underlying(tab_layout_choice(Application::settings().tab_settings()));
-    for (auto* action : m_tab_layout_actions->actions())
+    auto sidebar_can_hold_everything = !Application::settings().tab_settings().chrome_auto_hide;
+    for (auto* action : m_tab_layout_actions->actions()) {
         action->setChecked(action->data().toInt() == current_tab_layout);
+        if (action->data().toInt() == to_underlying(TabLayoutChoice::InTheSidebar))
+            action->setVisible(sidebar_can_hold_everything);
+    }
 
     execute_context_menu(*m_window_context_menu, global_position);
 }
@@ -758,6 +762,9 @@ void BrowserWindow::update_tabs_display()
 
 void BrowserWindow::toggle_sidebar()
 {
+    if (Application::settings().tab_settings().chrome_auto_hide)
+        return;
+
     m_sidebar_expanded = !m_sidebar_expanded;
     m_tabs_container->set_vertical_tabs_expanded(m_sidebar_expanded);
     Application::the().update_vertical_tabs_action();

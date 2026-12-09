@@ -777,7 +777,9 @@ void Application::update_vertical_tabs_action() const
     auto const& tab_settings = Application::settings().tab_settings();
     auto* window = active_window_if_any();
 
-    m_toggle_sidebar_action->setVisible(tab_settings.vertical_tabs_enabled);
+    // NB: With the chrome hiding itself there is no sidebar to show. Phase 4 of the out of the way chrome plan turns
+    //     this action into "Keep Toolbar and Tabs Shown".
+    m_toggle_sidebar_action->setVisible(tab_settings.vertical_tabs_enabled && !tab_settings.chrome_auto_hide);
 
     auto expanded = window ? window->is_sidebar_expanded() : tab_settings.vertical_tabs_expanded;
     m_toggle_sidebar_action->setText(expanded ? "Hide Sidebar" : "Show Sidebar");

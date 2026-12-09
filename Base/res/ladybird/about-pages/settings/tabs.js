@@ -11,8 +11,14 @@ let TAB_SETTINGS = {};
 
 const updateVerticalTabsDependentSettings = () => {
     const verticalTabsEnabled = !!TAB_SETTINGS.verticalTabsEnabled && !tabLayoutGroup.classList.contains("hidden");
-    verticalTabsExpandOnHover.parentElement.classList.toggle("hidden", !verticalTabsEnabled);
-    showSidebarButtonGroup.classList.toggle("hidden", !verticalTabsEnabled);
+    // Homebird: while the toolbar and tabs hide themselves, the sidebar never expands. It then has no expand-on-hover,
+    // no toggle button and no layout that puts everything in it.
+    const chromeAutoHide = !!TAB_SETTINGS.chromeAutoHide;
+    verticalTabsExpandOnHover.parentElement.classList.toggle("hidden", !verticalTabsEnabled || chromeAutoHide);
+    showSidebarButtonGroup.classList.toggle("hidden", !verticalTabsEnabled || chromeAutoHide);
+    for (const input of tabLayoutInputs) {
+        if (input.value === "sidebar") input.closest("label").classList.toggle("hidden", chromeAutoHide);
+    }
     // With everything in the sidebar, the sidebar is always on the left.
     verticalTabsPosition.parentElement.classList.toggle(
         "hidden",

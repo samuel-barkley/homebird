@@ -68,7 +68,7 @@ enum class ColorTheme : u8 {
 
 struct Appearance {
     bool show_all_tabs_button { true };
-    bool show_sidebar_button { true };
+    bool show_sidebar_button { false };
     bool show_menu_bar { false };
 #if defined(AK_OS_MACOS)
     bool always_show_scrollbars { false };
@@ -108,8 +108,12 @@ enum class VerticalTabsPosition : u8 {
 };
 
 struct TabSettings {
-    bool vertical_tabs_enabled { false };
-    bool vertical_tabs_expanded { true };
+    // Homebird: the tab rail and the toolbar are hidden until Option or Alt is held. The sidebar then never expands, so
+    // `vertical_tabs_expanded`, `vertical_tabs_expand_on_hover` and `everything_in_sidebar` are forced off. Turning
+    // this off brings back the upstream layouts.
+    bool chrome_auto_hide { true };
+    bool vertical_tabs_enabled { true };
+    bool vertical_tabs_expanded { false };
     bool vertical_tabs_expand_on_hover { false };
     VerticalTabsPosition vertical_tabs_position { VerticalTabsPosition::Left };
     // With vertical tabs, the open sidebar also holds the navigation buttons, the address field and the toolbar's other

@@ -58,6 +58,7 @@ static constexpr auto ZOOM_PER_HOST_KEY = "zoomPerHost"sv;
 static constexpr auto ENABLE_FORCE_DARK_KEY = "enableForceDark"sv;
 
 static constexpr auto TAB_SETTINGS_KEY = "tabs"sv;
+static constexpr auto CHROME_AUTO_HIDE_KEY = "chromeAutoHide"sv;
 static constexpr auto VERTICAL_TABS_ENABLED_KEY = "verticalTabsEnabled"sv;
 static constexpr auto VERTICAL_TABS_EXPANDED_KEY = "verticalTabsExpanded"sv;
 static constexpr auto VERTICAL_TABS_EXPAND_ON_HOVER_KEY = "verticalTabsExpandOnHover"sv;
@@ -896,6 +897,7 @@ JsonValue Settings::serialize_json() const
     settings.set(CONTENT_SETTINGS_KEY, move(content_settings));
 
     JsonObject tab_settings;
+    tab_settings.set(CHROME_AUTO_HIDE_KEY, m_tab_settings.chrome_auto_hide);
     tab_settings.set(VERTICAL_TABS_ENABLED_KEY, m_tab_settings.vertical_tabs_enabled);
     tab_settings.set(VERTICAL_TABS_EXPANDED_KEY, m_tab_settings.vertical_tabs_expanded);
     tab_settings.set(VERTICAL_TABS_EXPAND_ON_HOVER_KEY, m_tab_settings.vertical_tabs_expand_on_hover);
@@ -1314,6 +1316,17 @@ void Settings::set_zoom_for_host(String const& host, double zoom_level)
         observer.content_settings_changed();
 }
 
+// NB: The sidebar never expands while the chrome hides itself, so values that an earlier version stored (a profile
+//     that left the sidebar open, say) are ignored rather than shown.
+static void apply_chrome_auto_hide(TabSettings& tab_settings)
+{
+    if (!tab_settings.chrome_auto_hide)
+        return;
+    tab_settings.vertical_tabs_expanded = false;
+    tab_settings.vertical_tabs_expand_on_hover = false;
+    tab_settings.everything_in_sidebar = false;
+}
+
 TabSettings Settings::parse_tab_settings(JsonValue const& settings)
 {
     if (!settings.is_object())
@@ -1321,6 +1334,8 @@ TabSettings Settings::parse_tab_settings(JsonValue const& settings)
 
     TabSettings tab_settings;
 
+    if (auto chrome_auto_hide = settings.as_object().get_bool(CHROME_AUTO_HIDE_KEY); chrome_auto_hide.has_value())
+        tab_settings.chrome_auto_hide = *chrome_auto_hide;
     if (auto vertical_tabs_enabled = settings.as_object().get_bool(VERTICAL_TABS_ENABLED_KEY); vertical_tabs_enabled.has_value())
         tab_settings.vertical_tabs_enabled = *vertical_tabs_enabled;
     if (auto vertical_tabs_expanded = settings.as_object().get_bool(VERTICAL_TABS_EXPANDED_KEY); vertical_tabs_expanded.has_value())
@@ -1342,6 +1357,7 @@ TabSettings Settings::parse_tab_settings(JsonValue const& settings)
             tab_settings.tab_processes = *parsed_tab_processes;
     }
 
+    apply_chrome_auto_hide(tab_settings);
     return tab_settings;
 }
 
@@ -1354,6 +1370,7 @@ void Settings::set_tab_settings(TabSettings tab_settings)
     };
     if (everything_in_sidebar(tab_settings) && !everything_in_sidebar(m_tab_settings))
         tab_settings.vertical_tabs_expanded = true;
+    apply_chrome_auto_hide(tab_settings);
 
     m_tab_settings = tab_settings;
     persist_settings();

@@ -3312,10 +3312,16 @@ bool TabBar::start_window_move()
     return handle->startSystemMove();
 }
 
+// NB: With the chrome hiding itself, the sidebar never expands, so it has no toggle button.
+static bool sidebar_button_is_wanted()
+{
+    return Application::settings().appearance().show_sidebar_button && !Application::settings().tab_settings().chrome_auto_hide;
+}
+
 TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
     : QWidget(parent)
     , m_show_all_tabs_button(Application::settings().appearance().show_all_tabs_button)
-    , m_show_sidebar_button(Application::settings().appearance().show_sidebar_button)
+    , m_show_sidebar_button(sidebar_button_is_wanted())
 {
     // NB: The window is marked as private before any chrome inside it is made.
     if (is_private == WebView::IsPrivate::Yes)
@@ -3879,6 +3885,8 @@ bool TabWidget::toolbar_is_in_sidebar() const
 
 void TabWidget::set_vertical_tabs_expanded(bool expanded)
 {
+    if (expanded && Application::settings().tab_settings().chrome_auto_hide)
+        return;
     if (m_vertical_tabs_collapse_pending && !expanded)
         return;
     if (m_vertical_tabs_expanded == expanded && !m_vertical_tabs_collapse_pending)
@@ -4561,7 +4569,8 @@ bool TabWidget::vertical_tabs_effectively_expanded() const
 
 bool TabWidget::can_expand_vertical_tabs_on_hover() const
 {
-    return m_tab_bar_visible && m_vertical_tabs_enabled && m_vertical_tabs_expand_on_hover && !m_vertical_tabs_expanded;
+    return m_tab_bar_visible && m_vertical_tabs_enabled && m_vertical_tabs_expand_on_hover && !m_vertical_tabs_expanded
+        && !Application::settings().tab_settings().chrome_auto_hide;
 }
 
 bool TabWidget::cursor_is_over_vertical_tabs() const
@@ -4894,7 +4903,7 @@ void TabWidget::update_toolbar_button_visibility()
     auto const& appearance = Application::settings().appearance();
 
     if (m_show_all_tabs_button == appearance.show_all_tabs_button
-        && m_show_sidebar_button == appearance.show_sidebar_button) {
+        && m_show_sidebar_button == sidebar_button_is_wanted()) {
         return;
     }
 
@@ -4902,7 +4911,7 @@ void TabWidget::update_toolbar_button_visibility()
         m_all_tabs_popover->close();
 
     m_show_all_tabs_button = appearance.show_all_tabs_button;
-    m_show_sidebar_button = appearance.show_sidebar_button;
+    m_show_sidebar_button = sidebar_button_is_wanted();
     rebuild_layout();
 
     if (m_vertical_tabs_toggling)

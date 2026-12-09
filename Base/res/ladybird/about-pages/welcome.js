@@ -96,7 +96,12 @@ function tabLayout() {
 
 function updateTabLayout() {
     const layout = tabLayout();
-    for (const input of tabLayoutInputs) input.checked = input.value === layout;
+    for (const input of tabLayoutInputs) {
+        input.checked = input.value === layout;
+        // Homebird: while the toolbar and tabs hide themselves, the sidebar never holds everything.
+        if (input.value === "sidebar")
+            input.closest("label").classList.toggle("hidden", !!settings.tabs.chromeAutoHide);
+    }
 }
 
 function updateColorTheme() {
