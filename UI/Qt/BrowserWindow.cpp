@@ -22,6 +22,7 @@
 #include <UI/Qt/BackgroundTabLoader.h>
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/ChromeLayout.h>
+#include <UI/Qt/ChromeReveal.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/DevToolsBanner.h>
 #include <UI/Qt/HubConnection.h>
@@ -1770,7 +1771,8 @@ void BrowserWindow::handle_menu_bar_event(QWidget& widget, QEvent& event)
             // A shortcut can consume the key press, so cancel the Alt tap on ShortcutOverride as well.
             m_alt_key_pressed_alone = false;
         } else if (event.type() == QEvent::KeyPress && !key_event.isAutoRepeat()) {
-            m_alt_key_pressed_alone = key_event.modifiers() == Qt::AltModifier && !QApplication::activePopupWidget();
+            // NB: With the chrome hiding, Alt is for showing it, and the menu is in its toolbar.
+            m_alt_key_pressed_alone = key_event.modifiers() == Qt::AltModifier && !QApplication::activePopupWidget() && !m_tabs_container->chrome_auto_hides();
         }
 
         break;
@@ -1806,6 +1808,47 @@ void BrowserWindow::handle_menu_bar_event(QWidget& widget, QEvent& event)
     case QEvent::FocusOut:
         if (m_menu_bar_temporarily_visible && &widget == menuBar() && static_cast<QFocusEvent const&>(event).reason() != Qt::PopupFocusReason)
             QTimer::singleShot(0, this, &BrowserWindow::hide_temporary_menu_bar);
+        break;
+
+    default:
+        break;
+    }
+}
+
+// Holding Option or Alt on its own shows the toolbar and the tabs, which hide when it comes up. A key or a mouse button
+// pressed while it is down makes it a shortcut or a character, such as Option+E, so those show nothing.
+void BrowserWindow::handle_chrome_reveal_event(QEvent& event)
+{
+    auto* reveal = m_tabs_container->chrome_reveal();
+    if (!reveal || !m_tabs_container->chrome_auto_hides())
+        return;
+
+    switch (event.type()) {
+    case QEvent::ShortcutOverride:
+    case QEvent::KeyPress:
+    case QEvent::KeyRelease: {
+        // WebContentView sends unhandled keys to its parent after the page has seen them.
+        if (!event.spontaneous())
+            break;
+
+        auto const& key_event = static_cast<QKeyEvent const&>(event);
+        if (key_event.isAutoRepeat())
+            break;
+        if (key_event.key() != Qt::Key_Alt) {
+            if (event.type() != QEvent::KeyRelease)
+                reveal->key_was_used();
+        } else if (event.type() == QEvent::KeyPress) {
+            if (key_event.modifiers() == Qt::AltModifier && !QApplication::activePopupWidget() && !page_is_fullscreen())
+                reveal->key_went_down();
+        } else if (event.type() == QEvent::KeyRelease) {
+            reveal->key_went_up();
+        }
+        break;
+    }
+
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonDblClick:
+        reveal->key_was_used();
         break;
 
     default:
@@ -2188,6 +2231,9 @@ bool BrowserWindow::event(QEvent* event)
         clear_resize_cursor();
         m_alt_key_pressed_alone = false;
         hide_temporary_menu_bar();
+        // NB: The release of the key goes to the window that has the focus then, so it can't conceal the chrome.
+        if (auto* reveal = m_tabs_container->chrome_reveal())
+            reveal->reset();
     }
 
     return QMainWindow::event(event);
@@ -2198,6 +2244,7 @@ bool BrowserWindow::eventFilter(QObject* object, QEvent* event)
     auto* widget = as_if<QWidget>(object);
     if (!widget || widget->window() != this)
         return QMainWindow::eventFilter(object, event);
+    handle_chrome_reveal_event(*event);
     if constexpr (show_menu_bar_option_available())
         handle_menu_bar_event(*widget, *event);
     if (!has_chrome_in_titlebar())

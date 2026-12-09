@@ -155,6 +155,8 @@ public:
     void set_device_pixel_ratio(double);
     void set_vertical_tab_overlay_insets(int left, int right);
     void set_bookmarks_bar_overlay_height(int);
+    // The strip along the page's top that the shown toolbar covers.
+    void set_chrome_overlay_top(int);
     // Presents the page's current frame again, for chrome that covered a part of it and no longer does.
     void present_current_frame_again();
     // How much the page is dimmed under a page dialog, from 0 to 1, where the page is presented above anything Qt paints
@@ -276,6 +278,8 @@ private:
 
     Array<QWidget*, 4> overlays() const;
     bool is_page_covered_by_overlay() const;
+    // The bookmarks bar and the toolbar can both cover the top of the page.
+    int top_overlay_height() const { return max(m_bookmarks_bar_overlay_height, m_chrome_overlay_top); }
     bool has_floating_surface_over_page() const;
 
 #if !defined(Q_OS_WIN)
@@ -557,6 +561,7 @@ private:
     int m_vertical_tab_overlay_left { 0 };
     int m_vertical_tab_overlay_right { 0 };
     int m_bookmarks_bar_overlay_height { 0 };
+    int m_chrome_overlay_top { 0 };
 #endif
 };
 

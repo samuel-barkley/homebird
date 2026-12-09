@@ -59,6 +59,7 @@ namespace Ladybird {
 
 class AllTabsPopover;
 class ChromeHeaderButton;
+class ChromeReveal;
 class LadybirdButton;
 
 class TabBarButton;
@@ -399,6 +400,11 @@ public:
     void update_tab_button_visibility();
     // Shows or hides the title beside the tab that the pointer is on, in the slim rail.
     void update_tab_title_popout();
+
+    // The toolbar and the tabs lie over the page and are out of the window unless shown, with the layout that is
+    // collapsed tabs. The page never moves for them.
+    bool chrome_auto_hides() const;
+    ChromeReveal* chrome_reveal() const { return m_chrome_reveal; }
     void update_tab_layout();
     void place_horizontal_new_tab_button();
     int horizontal_tab_strip_drag_space() const;
@@ -430,6 +436,9 @@ private:
     int vertical_tabs_layout_width() const;
     bool should_show_window_controls_in_tab_toolbar() const;
     bool vertical_tabs_hold_window_controls() const;
+    qreal chrome_progress() const;
+    void place_auto_hiding_chrome();
+    void update_chrome_focus_hold();
     int sidebar_ladybird_button_inset(bool after_window_controls) const;
     bool toolbar_is_in_sidebar() const;
     int vertical_tabs_header_spacing() const;
@@ -512,6 +521,7 @@ private:
     QWidget* m_window_controls { nullptr };
     WindowControlsReveal* m_window_controls_reveal { nullptr };
     TabTitlePopout* m_tab_title_popout { nullptr };
+    ChromeReveal* m_chrome_reveal { nullptr };
     WindowToolbar* m_toolbar { nullptr };
     BookmarksBarContainer* m_bookmarks_bar { nullptr };
     QWidget* m_notification_bar_column { nullptr };

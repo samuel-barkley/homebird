@@ -365,6 +365,7 @@ private:
 
     void create_menu_bar_window_controls();
     void handle_menu_bar_event(QWidget&, QEvent&);
+    void handle_chrome_reveal_event(QEvent&);
     void reveal_menu_bar_temporarily();
     void hide_temporary_menu_bar();
     void update_menu_bar_visibility();

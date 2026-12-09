@@ -19,6 +19,7 @@
 #include <UI/Qt/Bookmarks.h>
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/ChromeLayout.h>
+#include <UI/Qt/ChromeReveal.h>
 #include <UI/Qt/ChromeStyle.h>
 #if defined(USE_DIRECTX)
 #    include <UI/Qt/FloatingSurfaceLayer.h>
@@ -3576,6 +3577,13 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
         m_close_window_button = window_control_buttons.close;
         m_window_controls_reveal = new WindowControlsReveal(*this, *m_page_column);
     }
+    m_chrome_reveal = new ChromeReveal(this);
+    m_chrome_reveal->on_progress_changed = [this] {
+        place_auto_hiding_chrome();
+    };
+    connect(qApp, &QApplication::focusChanged, this, [this] {
+        update_chrome_focus_hold();
+    });
     m_tab_title_popout = new TabTitlePopout(*this);
     m_tab_title_popout->on_page_uncovered = [this] {
         if (auto* current = m_stacked_widget ? static_cast<Tab*>(m_stacked_widget->currentWidget()) : nullptr)
@@ -4623,6 +4631,7 @@ void TabWidget::resizeEvent(QResizeEvent* event)
     QWidget::resizeEvent(event);
     update_tab_layout();
     slide_page_with_toggling_sidebar();
+    place_auto_hiding_chrome();
 }
 
 // The stacked layout sizes only the current page, so the tabs behind it keep stale geometry: Qt's default 100x30 for
@@ -4743,6 +4752,9 @@ bool TabWidget::window_controls_are_on_left() const
 int TabWidget::vertical_tabs_layout_width() const
 {
     if (!m_tab_bar_visible)
+        return 0;
+    // NB: The tabs lie over the page, which reaches the window's edge.
+    if (chrome_auto_hides())
         return 0;
     // NB: While the sidebar opens or closes, the page keeps its room, and resizes once at the end.
     if (m_vertical_tabs_toggling)
@@ -4898,7 +4910,13 @@ void TabWidget::rebuild_layout()
         } else {
             m_toolbar_follows_page_column = false;
             m_toolbar_placeholder->hide();
-            m_main_layout->addWidget(m_toolbar);
+            if (!chrome_auto_hides())
+                m_main_layout->addWidget(m_toolbar);
+            else if (m_toolbar->parentWidget() != this) {
+                // NB: The toolbar lies over the page, and is placed by place_auto_hiding_chrome() and not a layout.
+                m_toolbar->setParent(this);
+                m_toolbar->setVisible(m_tab_bar_visible);
+            }
             add_page_to_page_column();
         }
         m_page_column->show();
@@ -4942,6 +4960,7 @@ void TabWidget::rebuild_layout()
     place_toolbar_sidebar_buttons();
     m_main_layout->activate();
     place_toolbar_over_page_column();
+    place_auto_hiding_chrome();
 }
 
 void TabWidget::rebuild_layout_for_horizontal_tabs()
@@ -5649,7 +5668,7 @@ void TabWidget::update_vertical_tabs_content_separator()
 {
     // NB: The toolbar's bottom line is only there over the page. Over the collapsed sidebar, the sidebar's color takes its
     //     place, so that the toolbar's color doesn't show in a line along the sidebar's top.
-    auto show_top_edge = m_tab_bar_visible && m_tab_bar->tab_layout() != TabLayout::Horizontal && !m_vertical_tabs_expanded;
+    auto show_top_edge = m_tab_bar_visible && m_tab_bar->tab_layout() != TabLayout::Horizontal && !m_vertical_tabs_expanded && !chrome_auto_hides();
     m_collapsed_sidebar_top_edge->setVisible(show_top_edge);
     if (show_top_edge) {
         auto palette = m_collapsed_sidebar_top_edge->palette();
@@ -5663,7 +5682,7 @@ void TabWidget::update_vertical_tabs_content_separator()
     // NB: With the toolbar in the sidebar, the page runs up to the window's top, so there is no toolbar above it to
     //     separate it from.
     auto has_page_bookmarks_bar = !m_bookmarks_bar->isHidden();
-    auto show_content_separator = m_tab_bar_visible && m_tab_bar->tab_layout() != TabLayout::Horizontal && !has_page_bookmarks_bar && !toolbar_is_in_sidebar();
+    auto show_content_separator = m_tab_bar_visible && m_tab_bar->tab_layout() != TabLayout::Horizontal && !has_page_bookmarks_bar && !toolbar_is_in_sidebar() && !chrome_auto_hides();
     m_vertical_tabs_content_separator->setVisible(show_content_separator);
     if (!show_content_separator)
         return;
@@ -5692,6 +5711,20 @@ void TabWidget::update_vertical_tabs_hover_layout()
 
 QRect TabWidget::vertical_tabs_chrome_rect() const
 {
+    if (chrome_auto_hides()) {
+        // NB: The tabs slide out from the window's side, below the toolbar's bottom edge as it slides down.
+        auto progress = chrome_progress();
+        auto top = qRound(progress * m_toolbar->sizeHint().height());
+        auto chrome_width = current_vertical_tabs_width();
+        auto shown_width = qRound(progress * chrome_width);
+        return {
+            vertical_tabs_are_on_right() ? width() - shown_width : shown_width - chrome_width,
+            top,
+            chrome_width,
+            max(0, height() - top)
+        };
+    }
+
     // NB: The open sidebar runs the full height of the window, and the collapsed one starts below the toolbar.
     auto chrome_height = m_vertical_tabs_expanded ? 0 : m_toolbar->height();
     auto chrome_width = current_vertical_tabs_width();
@@ -5802,7 +5835,7 @@ void TabWidget::update_tab_title_popout()
 
     auto index = m_tab_bar->hovered_tab_index() >= 0 ? m_tab_bar->hovered_tab_index() : m_tab_bar->focused_tab_index();
     auto is_in_slim_rail = m_tab_bar->tab_layout() == TabLayout::VerticalCollapsed && collapsed_sidebar_is_slim_rail();
-    if (!is_in_slim_rail || !m_tab_bar_visible || index < 0 || index >= m_tab_bar->count() || m_tab_bar->is_dragging_tab()) {
+    if (!is_in_slim_rail || !m_tab_bar_visible || chrome_progress() < 1 || index < 0 || index >= m_tab_bar->count() || m_tab_bar->is_dragging_tab()) {
         m_tab_title_popout->hide_soon();
         return;
     }
@@ -5810,6 +5843,54 @@ void TabWidget::update_tab_title_popout()
     auto card = m_tab_bar->collapsed_tab_card_rect(index);
     card.moveTopLeft(m_tab_bar->mapTo(this, card.topLeft()));
     m_tab_title_popout->show_for(m_tab_bar->tabText(index), card, index == m_tab_bar->currentIndex());
+}
+
+bool TabWidget::chrome_auto_hides() const
+{
+    // NB: Only the page that Qt lays the chrome over and the Vulkan window lets show through it can have the chrome
+    //     over it for now.
+#ifdef LADYBIRD_QT_USE_VULKAN_WINDOW
+    return Application::settings().tab_settings().chrome_auto_hide && m_tab_bar->tab_layout() == TabLayout::VerticalCollapsed;
+#else
+    return false;
+#endif
+}
+
+qreal TabWidget::chrome_progress() const
+{
+    return chrome_auto_hides() ? m_chrome_reveal->progress() : 1.0;
+}
+
+// The toolbar slides in from above the window and the tabs from beside it, over the page, which never moves. The page
+// surface gives up the strips they cover, as it does for the hover-expanded sidebar.
+void TabWidget::place_auto_hiding_chrome()
+{
+    if (!chrome_auto_hides() || !m_toolbar)
+        return;
+
+    auto toolbar_height = m_toolbar->sizeHint().height();
+    auto toolbar_y = qRound((chrome_progress() - 1) * toolbar_height);
+    m_toolbar->setGeometry(0, toolbar_y, max(width(), m_toolbar->minimumSizeHint().width()), toolbar_height);
+    m_toolbar->raise();
+
+    update_vertical_tabs_overlay_geometry();
+    update_vertical_tabs_content_separator();
+    update_vertical_tabs_content_overlay();
+    update_tab_title_popout();
+}
+
+// The chrome stays shown while the address field or the tabs have the keyboard focus, so that it is not hidden under
+// what is typed in it.
+void TabWidget::update_chrome_focus_hold()
+{
+    if (!m_chrome_reveal)
+        return;
+
+    auto* focus = QApplication::focusWidget();
+    // NB: The address field is not in the toolbar. It lies over the page in a panel of its own, so that it can grow.
+    auto has_focus = focus && focus->window() == window()
+        && (as_if<LocationEdit>(focus) || focus == m_tab_bar || focus == m_toolbar || m_toolbar->isAncestorOf(focus) || focus == m_vertical_tab_bar_column || m_vertical_tab_bar_column->isAncestorOf(focus));
+    m_chrome_reveal->set_hold(ChromeHold::Focus, has_focus && chrome_auto_hides());
 }
 
 void TabWidget::update_tab_chrome_visibility()
@@ -5943,11 +6024,21 @@ void TabWidget::update_vertical_tabs_content_overlay()
     if (m_tab_bar_visible && m_vertical_tabs_hover_expanded && m_tab_bar->tab_layout() != TabLayout::Horizontal)
         overlap = max(0, current_vertical_tabs_width() - vertical_tabs_layout_width());
 
+    // NB: The page surface leaves the strips that the shown toolbar and tabs cover to Qt, which paints them.
+    int top = 0;
+    if (chrome_auto_hides()) {
+        auto progress = chrome_progress();
+        top = qRound(progress * m_toolbar->sizeHint().height());
+        overlap += qRound(progress * current_vertical_tabs_width());
+    }
+
     auto left = vertical_tabs_are_on_right() ? 0 : overlap;
     auto right = vertical_tabs_are_on_right() ? overlap : 0;
 
-    if (auto* current = tab(index))
+    if (auto* current = tab(index)) {
         current->view().set_vertical_tab_overlay_insets(left, right);
+        current->view().set_chrome_overlay_top(top);
+    }
 }
 
 void TabWidget::defer_update_vertical_tabs_hover_expanded()
