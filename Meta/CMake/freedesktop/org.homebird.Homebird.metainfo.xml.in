@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026, the Homebird developers. -->
+<component type="desktop-application">
+  <id>org.homebird.Homebird</id>
+
+  <name>Homebird</name>
+  <summary>A web browser that stays out of the way</summary>
+
+  <developer id="org.homebird">
+    <name>The Homebird developers</name>
+  </developer>
+
+  <url type="homepage">https://github.com/samuel-barkley/homebird</url>
+  <url type="bugtracker">https://github.com/samuel-barkley/homebird/issues</url>
+  <url type="vcs-browser">https://github.com/samuel-barkley/homebird</url>
+
+  <metadata_license>0BSD</metadata_license>
+  <project_license>BSD-2-Clause</project_license>
+  <content_rating type="oars-1.1" />
+
+  <description>
+    <p>
+      Homebird is a web browser that shows little but the page. It is built on the Ladybird web engine.
+    </p>
+  </description>
+
+  <provides>
+    <mediatype>text/html</mediatype>
+    <mediatype>text/xml</mediatype>
+    <mediatype>application/xhtml+xml</mediatype>
+    <mediatype>x-scheme-handler/http</mediatype>
+    <mediatype>x-scheme-handler/https</mediatype>
+  </provides>
+
+  <launchable type="desktop-id">org.homebird.Homebird.desktop</launchable>
+  <releases>
+    <release version="@METAINFO_RELEASE_VERSION@" type="@METAINFO_RELEASE_TYPE@" date="@DATE@">
+      <description>
+        <p>
+          @METAINFO_RELEASE_DESCRIPTION@
+        </p>
+      </description>
+    </release>
+  </releases>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#9d7cf2</color>
+    <color type="primary" scheme_preference="dark">#8a64e5</color>
+  </branding>
+
+</component>

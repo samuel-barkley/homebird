@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <mask id="bird" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+    <g fill="#fff">
+    <ellipse cx="470" cy="600" rx="290" ry="220"/>
+    <circle cx="690" cy="410" r="140"/>
+    <polygon points="800,360 935,418 806,472"/>
+    <polygon points="250,520 90,395 120,650"/>
+</g>
+    
+    <path d="M 340 610 Q 470 720 610 585" fill="none" stroke="#000" stroke-width="30" stroke-linecap="round"/>
+    <circle cx="718" cy="392" r="24" fill="#000"/>
+
+  </mask>
+  <rect width="1024" height="1024" fill="#000000" mask="url(#bird)"/>
+</svg>
