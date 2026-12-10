@@ -252,7 +252,8 @@ focus into the rail, where the arrow keys move between tabs and the focused tab 
 - **4b. Holds and conflicts (implemented, checked on Linux X11):** the holds of 4.4 (address field, menus and
   popovers, drag, pointer over the chrome, the pin), popovers from the chrome revealing it, page fullscreen, the
   reveal delay as a config variable. See "Status of 4b" below.
-- **4c. Fade:** the spike of 4.3, the `fade_chrome` setting and its settings-page checkbox.
+- **4c. Fade (implemented with approach A, checked on Linux X11):** the `fade_chrome` setting, its settings-page
+  checkbox, and the fade. See "Status of 4c" below.
 - **4d. macOS:** traffic lights, native alpha, the `flagsChanged` check. Needs a Mac, so it is not checked here.
 - **4e. Title after Ctrl+Tab and the loose ends from phase 3.**
 
@@ -342,8 +343,42 @@ focus into the rail, where the arrow keys move between tabs and the focused tab 
   Ladybird menu, downloads, site settings, the tab context menu) — they use the same popup path but were not each
   opened; find in page (it lies over the page and is not held); several windows and private windows; a drag of a
   tab out into a window of its own; keyboard-only use of a menu opened from the revealed chrome.
-- **Known gaps (4c onward):** no edge line between the chrome and the page where they meet; the Alt menu bar of
+- **Known gaps (4d onward):** no edge line between the chrome and the page where they meet; the Alt menu bar of
   4.5 is still turned off in this mode and nothing else reaches the app menu except the Ladybird button.
+
+**Status of 4c.**
+
+- **Setting:** `Appearance::fade_chrome` (`"fadeChrome"`, default true), shown on the settings page under Appearance as
+  "Fade toolbar and tabs in and out", only where there are vertical tabs. The name in the plan was `fade_chrome` too.
+- **Approach A, in `TabWidget::update_chrome_fade()`:** while the chrome is moving (`Revealing` or `Concealing`, progress
+  strictly between 0 and 1), the toolbar, the tabs and the address field's panel get a `QGraphicsOpacityEffect` set to
+  the progress, and are added as floating surfaces of the current tab's view (`add_floating_surface()`), so that Qt
+  paints the page under them, as under a hover card. When the motion ends, the effects are removed and so are the
+  floating surfaces, which gives the page back to its native presentation. The setting is read when a motion starts, so
+  a change applies to the next one. Reduced motion jumps, so there is no motion to fade.
+- **Approach B (native alpha) is not used on Linux:** the chrome here is Qt widgets and not native views, so there is
+  nothing to give alpha to. It remains for macOS, where the chrome is native (4d).
+- **Checked** on a virtual X display (Xvfb with xfwm4, not the Wayland session), from a 60 frames per second recording of
+  the window (`ffmpeg -f x11grab`), over a light page:
+  - fade on: the toolbar and the tabs go from the page's color to their own over 11 to 12 frames (about 190 ms) when
+    revealed and 8 to 9 frames (about 140 ms) when concealed, in steps that only go one way; the page outside the
+    chrome did not change in any of the 192 frames (no flash, no black frame);
+  - fade off (`fadeChrome` false in the settings file): the toolbar's pixel goes from the page's color to its own in
+    one frame, with nothing between, so it only slides;
+  - the switch on the settings page, clicked while the browser ran, changed the file and the next Alt hold faded, without
+    a restart;
+  - 10 quick Alt presses of uneven length, and 5 quick Ctrl+L/Escape pairs, end hidden; the chrome is fully opaque once
+    shown, with the pointer holding it, and with a popover open;
+  - `TestLibWebView` passes, with a test for the default, a missing or wrong value, and a stored false.
+- **Not checked yet:**
+  - **Wayland.** The page there is presented by a subsurface. Whether the switch to Qt painting and back at the start
+    and end of a motion shows a frame of the wrong picture is unseen. In this X11 run, I could not tell which of the
+    page's two presentations (the native Vulkan window or Qt) was in use, because Vulkan reports no DRI3 here. So the
+    switch itself was not exercised, and the clean frames above do not show it is clean.
+  - Reduced motion, a page that is a video or animation while the chrome fades, a high-DPI screen, and the CPU cost of
+    the frames where Qt paints the page.
+  - The fade while the address field's panel is expanded with suggestions (it casts a shadow in a native view of its
+    own, which does not fade).
 
 #### 4.1 Layout: the page takes the whole window
 
