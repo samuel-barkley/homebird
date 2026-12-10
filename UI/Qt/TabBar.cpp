@@ -5974,9 +5974,10 @@ void TabWidget::update_chrome_focus_hold()
         return;
 
     auto* focus = QApplication::focusWidget();
-    // NB: The address field is not in the toolbar. It lies over the page in a panel of its own, so that it can grow.
+    // NB: The address field is not in the toolbar. It lies over the page in a panel of its own, so that it can grow. In its
+    //     card, it is not part of the chrome at all, and the chrome stays hidden while it is edited.
     auto has_focus = focus && focus->window() == window()
-        && (as_if<LocationEdit>(focus) || focus == m_tab_bar || focus == m_toolbar || m_toolbar->isAncestorOf(focus) || focus == m_vertical_tab_bar_column || m_vertical_tab_bar_column->isAncestorOf(focus));
+        && ((as_if<LocationEdit>(focus) && !m_toolbar->is_address_card_mode()) || focus == m_tab_bar || focus == m_toolbar || m_toolbar->isAncestorOf(focus) || focus == m_vertical_tab_bar_column || m_vertical_tab_bar_column->isAncestorOf(focus));
     m_chrome_reveal->set_hold(ChromeHold::Focus, has_focus && chrome_auto_hides());
 }
 
@@ -5985,8 +5986,8 @@ bool TabWidget::is_in_chrome(QWidget const& widget) const
     for (auto const* ancestor = &widget; ancestor; ancestor = ancestor->parentWidget()) {
         if (ancestor == this)
             return false;
-        // NB: The address field is not in the toolbar, but is shown and hidden with it.
-        if (ancestor == m_toolbar || ancestor == m_vertical_tab_bar_column || as_if<LocationEdit>(ancestor))
+        // NB: The address field is not in the toolbar, but is shown and hidden with it, unless it is in its card.
+        if (ancestor == m_toolbar || ancestor == m_vertical_tab_bar_column || (as_if<LocationEdit>(ancestor) && !m_toolbar->is_address_card_mode()))
             return true;
     }
     return false;
