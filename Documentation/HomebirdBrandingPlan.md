@@ -83,8 +83,9 @@ Add Homebird icons as new files under `UI/Icons/homebird/` and point the existin
 | Windows icon | Built from the macOS iconset (`UI/CMakeLists.txt:159-165`) | Follows the macOS iconset change. |
 | About page logo | Inline SVG in `Base/res/ladybird/about-pages/version.html:157` | Replace the SVG. |
 
-Placeholder: a simple original mark, not a recolored Ladybird logo (the Ladybird mark is trademarked). One SVG,
-rendered to the PNG sizes. Check which SVG renderer is installed (`rsvg-convert`, `inkscape`) before slice 2.
+Placeholder: a simple original mark, not a recolored Ladybird logo (the Ladybird mark is trademarked). One script,
+`UI/Icons/homebird/generate_placeholder_icons.py`, draws it and renders every PNG with ImageMagick (`magick`, with
+its rsvg renderer). When real artwork exists, replace the generated files and delete the script.
 
 Overwriting `ladybird.png` in place would change no text, but every upstream icon update would then be a binary
 conflict, and nothing would show which files were rebranded.
@@ -145,6 +146,23 @@ Checked: a dev build ran with a throwaway `XDG_*` tree on a private X display an
 Not checked: Orca actually loading the script, two browsers side by side, notifications, the volume mixer,
 the macOS and Windows edits (they can't be built here), the Linux desktop entry and icon (slice 2; until then
 notifications name an icon ID that isn't installed), `Tests/LibWebView`.
+
+**Status of slice 2 (uncommitted):** built and run. Placeholder bird (teal on a rounded square; the private
+window icon is dark) in `UI/Icons/homebird/`. Wired in: `ladybird.qrc` aliases (the C++ is unchanged;
+`rcc --list-mapping` shows `:/Icons/ladybird.png` pointing at the new file), the new `org.homebird.Homebird.*`
+desktop, service, metainfo and svg files, the names in `InstallRules.cmake` and `package-appimage.sh`, the macOS
+iconset and Icon Composer paths in `UI/CMakeLists.txt` (the Windows icon is packed from the same iconset), and
+the logo on the about page and the welcome page. Differences from the steps: the welcome page logo is also
+replaced, and the Privacy and Trademark links on the about page are left for slice 3. The about page's brand
+colour is now teal, but `--brand` in `ladybird.css`, which the welcome page logo uses, is still purple.
+Checked: the build succeeds; screenshots from a dev build on a private X display show the new logo, complete,
+on the about page and on the welcome page; the window class is `Homebird`; `check_style.py` and
+`check_newlines_at_eof.py` pass.
+Not checked: the window icon itself (the X property was empty on a bare X display with and without a window
+manager, and the window has no title bar, so I could not tell whether that is the same for the old icon);
+the KDE launcher entry and an installed build; macOS and Windows icons; Flatpak, whose manifest still names
+`org.ladybird.Ladybird` and expects the installed files to match (not touched, not used here);
+`check_png_sizes.sh` (`optipng` isn't installed); the Icon Composer fill colours in `icon.json`.
 
 Then one `Documentation:` commit for the status notes in this plan.
 
