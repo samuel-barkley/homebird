@@ -1614,6 +1614,7 @@ void Tab::show_translation_menu()
         m_location_edit->follow_translation_menu(*m_translation_menu);
     }
     auto& button = m_location_edit->translate_button();
+    m_window->toolbar().open_address_card_for_popover(button, *m_translation_menu);
     m_translation_menu->popup(button.mapToGlobal(QPoint { 0, button.height() }));
 }
 

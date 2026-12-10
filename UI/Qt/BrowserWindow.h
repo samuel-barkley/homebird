@@ -265,6 +265,7 @@ public:
     bool is_chrome_pinned() const { return m_chrome_is_pinned; }
     void toggle_chrome_pin();
     void reveal_chrome_for_popover_anchor(QWidget& anchor) { m_tabs_container->reveal_chrome_for_popover_anchor(anchor); }
+    void open_address_card_for_popover(QWidget& anchor, QWidget& popover) { toolbar().open_address_card_for_popover(anchor, popover); }
     void toggle_sidebar();
 
     void rebuild_bookmarks_menu();

@@ -557,15 +557,18 @@ void MessagePopover::hideEvent(QHideEvent* event)
 // above the anchor when there is no room below it. Only the shadow around the card may reach past the edge of the screen.
 // A popover that hangs from the toolbar or the tabs can open while they are out of the window, such as a permission
 // prompt that no one asked for. They show first, so that the popover is placed by where they are.
-static void show_chrome_for_anchor(QWidget& anchor)
+static void show_chrome_for_anchor(Popover& popover, QWidget& anchor)
 {
-    if (auto* window = qobject_cast<BrowserWindow*>(anchor.window()))
+    if (auto* window = qobject_cast<BrowserWindow*>(anchor.window())) {
         window->reveal_chrome_for_popover_anchor(anchor);
+        // NB: The address field is in a card that is closed, unless a popover hangs from it.
+        window->open_address_card_for_popover(anchor, popover);
+    }
 }
 
 void move_popover_below(Popover& popover, QWidget& anchor, PopoverAlignment alignment, Optional<QRect> anchor_rect)
 {
-    show_chrome_for_anchor(anchor);
+    show_chrome_for_anchor(popover, anchor);
     auto rect = anchor_rect.value_or(anchor.rect());
     auto card_size = popover.size().shrunkBy(POPOVER_SHADOW_MARGINS);
     auto anchor_position = anchor.mapToGlobal(rect.bottomRight());
@@ -593,7 +596,7 @@ void move_popover_below(Popover& popover, QWidget& anchor, PopoverAlignment alig
 
 void move_popover_above(Popover& popover, QWidget& anchor, PopoverAlignment alignment)
 {
-    show_chrome_for_anchor(anchor);
+    show_chrome_for_anchor(popover, anchor);
     auto rect = anchor.rect();
     auto card_size = popover.size().shrunkBy(POPOVER_SHADOW_MARGINS);
     auto anchor_top_left = anchor.mapToGlobal(rect.topLeft());

@@ -116,6 +116,9 @@ public:
     bool is_address_card_open() const { return m_address_card_mode && m_address_card_open; }
     // Closes the card and takes the focus from its field, whose editing ends.
     void close_address_card();
+    // A popover that hangs from the field (the site's settings, the bookmark, the zoom) opens the card, if it is not
+    // open, for it to hang from. The card stays open until the popover is gone, unless the field is being edited.
+    void open_address_card_for_popover(QWidget& anchor, QWidget& popover);
 
 private:
     virtual bool event(QEvent*) override;
@@ -153,6 +156,7 @@ private:
     void animate_address_card(qreal target);
     void address_card_motion_finished();
     void hide_address_card_now();
+    void release_address_card_popover();
     void begin_address_card_fade();
     void end_address_card_fade();
     void apply_field_panel_expansion(bool);
@@ -183,6 +187,9 @@ private:
     qreal m_address_card_progress { 1 };
     bool m_address_card_closing { false };
     bool m_address_card_is_fading { false };
+    // Opens the card at once, as the popover is placed by where it is.
+    bool m_address_card_opens_at_once { false };
+    QPointer<QWidget> m_address_card_popover;
     QRect m_address_card_rect;
     QPointer<Tab> m_address_card_fade_tab;
     bool m_window_controls_visible { false };

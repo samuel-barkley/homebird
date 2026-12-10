@@ -1629,10 +1629,45 @@ void WindowToolbar::close_address_card()
     update_field_panel();
 }
 
+void WindowToolbar::open_address_card_for_popover(QWidget& anchor, QWidget& popover)
+{
+    if (!m_address_card_mode || !m_field_panel || !m_location_edit)
+        return;
+    if (&anchor != m_location_edit && !m_location_edit->isAncestorOf(&anchor))
+        return;
+
+    if (m_address_card_popover != &popover) {
+        if (m_address_card_popover)
+            m_address_card_popover->removeEventFilter(this);
+        m_address_card_popover = &popover;
+        popover.installEventFilter(this);
+    }
+    m_address_card_opens_at_once = true;
+    m_address_card_open = true;
+    update_field_panel();
+    m_address_card_opens_at_once = false;
+
+    // NB: A popover that is not shown after all would leave the card open.
+    QTimer::singleShot(300, this, [this] {
+        if (m_address_card_popover && !m_address_card_popover->isVisible())
+            release_address_card_popover();
+    });
+}
+
+void WindowToolbar::release_address_card_popover()
+{
+    if (m_address_card_popover)
+        m_address_card_popover->removeEventFilter(this);
+    m_address_card_popover = nullptr;
+    if (m_address_card_open && m_location_edit && !m_location_edit->is_editing_location())
+        close_address_card();
+}
+
 // The card closes when its field stops being edited, as it loses the focus.
 void WindowToolbar::location_editing_changed()
 {
-    if (m_address_card_mode && m_address_card_open && m_location_edit && !m_location_edit->is_editing_location() && !m_location_edit->has_parked_editing_session()) {
+    auto popover_is_open = m_address_card_popover && m_address_card_popover->isVisible();
+    if (m_address_card_mode && m_address_card_open && m_location_edit && !m_location_edit->is_editing_location() && !m_location_edit->has_parked_editing_session() && !popover_is_open) {
         m_address_card_open = false;
         // NB: As the window stops being active, the field loses the focus but stays its window's focus widget. Its card is
         //     gone by the time the window is active again, so the page is to take the focus then.
@@ -1679,11 +1714,12 @@ void WindowToolbar::update_address_card()
         return;
     }
     if (!m_field_panel->isVisible()) {
-        m_address_card_progress = 0;
+        m_address_card_progress = m_address_card_opens_at_once ? 1 : 0;
         place_address_card();
         m_field_panel->show();
         raise_field_panel();
-        animate_address_card(1);
+        if (!m_address_card_opens_at_once)
+            animate_address_card(1);
         return;
     }
     if (changed)
@@ -1825,8 +1861,14 @@ bool WindowToolbar::eventFilter(QObject* watched, QEvent* event)
     if (!m_field_panel)
         return false;
 
-    // NB: While the panel is grown, this filters the application's events, to see clicks outside of it.
+    // NB: The card that a popover hangs from goes with it.
     auto type = event->type();
+    if (type == QEvent::Hide && watched == m_address_card_popover) {
+        release_address_card_popover();
+        return false;
+    }
+
+    // NB: While the panel is grown, this filters the application's events, to see clicks outside of it.
     if (type == QEvent::MouseButtonPress && m_field_panel->is_expanded() && !QApplication::activePopupWidget()) {
         auto global_position = static_cast<QMouseEvent*>(event)->globalPosition().toPoint();
         auto panel_rect = QRect(m_field_panel->mapToGlobal(QPoint()), m_field_panel->size());
