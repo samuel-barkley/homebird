@@ -41,6 +41,7 @@ static constexpr auto SHOW_BOOKMARKS_BAR_KEY = "showBookmarksBar"sv;
 static constexpr auto INTERFACE_THEME_KEY = "interfaceTheme"sv;
 static constexpr auto WEBSITE_COLOR_SCHEME_KEY = "websiteColorScheme"sv;
 static constexpr auto COLOR_THEME_KEY = "colorTheme"sv;
+static constexpr auto FADE_CHROME_KEY = "fadeChrome"sv;
 
 static constexpr auto WINDOW_SETTINGS_KEY = "window"sv;
 static constexpr auto WINDOW_POSITION_KEY = "position"sv;
@@ -888,6 +889,7 @@ JsonValue Settings::serialize_json() const
     appearance.set(INTERFACE_THEME_KEY, theme_preference_to_string(m_appearance.interface_theme));
     appearance.set(WEBSITE_COLOR_SCHEME_KEY, theme_preference_to_string(m_appearance.website_color_scheme));
     appearance.set(COLOR_THEME_KEY, color_theme_to_string(m_appearance.color_theme));
+    appearance.set(FADE_CHROME_KEY, m_appearance.fade_chrome);
     settings.set(APPEARANCE_KEY, move(appearance));
 
     JsonObject zoom_per_host;
@@ -1200,6 +1202,8 @@ Appearance Settings::parse_appearance(JsonValue const& settings)
         if (auto parsed = color_theme_from_string(*color_theme); parsed.has_value())
             appearance.color_theme = *parsed;
     }
+    if (auto fade_chrome = settings.as_object().get_bool(FADE_CHROME_KEY); fade_chrome.has_value())
+        appearance.fade_chrome = *fade_chrome;
 
     return appearance;
 }

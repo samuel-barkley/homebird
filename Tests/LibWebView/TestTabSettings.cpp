@@ -93,3 +93,14 @@ TEST_CASE(chrome_auto_hide_persists_and_set_tab_settings_keeps_the_sidebar_colla
     EXPECT(!settings.tab_settings().everything_in_sidebar);
     MUST(FileSystem::remove(path, FileSystem::RecursionMode::Disallowed));
 }
+
+TEST_CASE(chrome_fades_by_default_and_the_setting_persists)
+{
+    EXPECT(WebView::Appearance {}.fade_chrome);
+
+    for (auto input : { "{}"sv, "null"sv, "[]"sv, R"({"fadeChrome":"no"})"sv, R"({"fadeChrome":1})"sv })
+        EXPECT(WebView::Settings::parse_appearance(MUST(JsonValue::from_string(input))).fade_chrome);
+
+    EXPECT(!WebView::Settings::parse_appearance(MUST(JsonValue::from_string(R"({"fadeChrome":false})"sv))).fade_chrome);
+    EXPECT(WebView::Settings::parse_appearance(MUST(JsonValue::from_string(R"({"fadeChrome":true})"sv))).fade_chrome);
+}

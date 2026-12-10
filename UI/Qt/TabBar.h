@@ -447,6 +447,8 @@ private:
     qreal chrome_progress() const;
     void place_auto_hiding_chrome();
     void update_chrome_focus_hold();
+    void update_chrome_fade();
+    void end_chrome_fade();
     bool is_in_chrome(QWidget const&) const;
     int sidebar_ladybird_button_inset(bool after_window_controls) const;
     bool toolbar_is_in_sidebar() const;
@@ -532,6 +534,9 @@ private:
     TabTitlePopout* m_tab_title_popout { nullptr };
     ChromeReveal* m_chrome_reveal { nullptr };
     bool m_chrome_is_pinned { false };
+    // The toolbar and the tabs are fading, which they do while they slide, if the user wants it.
+    bool m_chrome_is_fading { false };
+    QPointer<Tab> m_chrome_fade_tab;
     WindowToolbar* m_toolbar { nullptr };
     BookmarksBarContainer* m_bookmarks_bar { nullptr };
     QWidget* m_notification_bar_column { nullptr };

@@ -1520,6 +1520,11 @@ void WindowToolbar::host_field_in_panel()
         widget->installEventFilter(this);
 }
 
+QWidget* WindowToolbar::field_panel() const
+{
+    return m_field_panel;
+}
+
 void WindowToolbar::create_field_panel()
 {
     m_field_panel = new FieldPanel(*window());

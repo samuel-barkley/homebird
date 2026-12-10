@@ -102,6 +102,9 @@ public:
     void update_downloads_button();
     void update_feedback_button();
 
+    // The panel that the address field sits in, over the page and not in the toolbar.
+    QWidget* field_panel() const;
+
 private:
     virtual bool event(QEvent*) override;
     virtual bool eventFilter(QObject*, QEvent*) override;

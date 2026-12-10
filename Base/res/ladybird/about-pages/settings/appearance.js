@@ -2,6 +2,8 @@ const showAllTabsButton = document.querySelector("#show-all-tabs-button");
 const showSidebarButton = document.querySelector("#show-sidebar-button");
 const showMenuBar = document.querySelector("#show-menu-bar");
 const alwaysShowScrollbars = document.querySelector("#always-show-scrollbars");
+const fadeChrome = document.querySelector("#fade-chrome");
+const fadeChromeGroup = document.querySelector("#fade-chrome-group");
 const showMenuBarGroup = document.querySelector("#show-menu-bar-group");
 const windowDecorations = document.querySelector("#use-client-side-window-decorations");
 const windowDecorationsGroup = document.querySelector("#window-decorations-group");
@@ -24,6 +26,8 @@ let APPEARANCE = {};
 
 const loadFeatures = features => {
     showMenuBarGroup.classList.toggle("hidden", !features?.menuBar);
+    // The toolbar and tabs hide themselves only where there are vertical tabs.
+    fadeChromeGroup.classList.toggle("hidden", !features?.verticalTabs);
 };
 
 const loadSettings = settings => {
@@ -45,6 +49,7 @@ const loadSettings = settings => {
     showSidebarButton.checked = !!APPEARANCE.showSidebarButton;
     showMenuBar.checked = !!APPEARANCE.showMenuBar;
     alwaysShowScrollbars.checked = !!APPEARANCE.alwaysShowScrollbars;
+    fadeChrome.checked = APPEARANCE.fadeChrome !== false;
     showBookmarksBar.value = APPEARANCE.showBookmarksBar || "never";
     setSegmentedValue(interfaceTheme, APPEARANCE.interfaceTheme || "system");
     setSegmentedValue(websiteColorScheme, APPEARANCE.websiteColorScheme || "system");
@@ -57,6 +62,11 @@ function saveAppearance() {
 
 showAllTabsButton.addEventListener("change", () => {
     APPEARANCE.showAllTabsButton = showAllTabsButton.checked;
+    saveAppearance();
+});
+
+fadeChrome.addEventListener("change", () => {
+    APPEARANCE.fadeChrome = fadeChrome.checked;
     saveAppearance();
 });
 

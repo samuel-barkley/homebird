@@ -79,6 +79,8 @@ struct Appearance {
     ThemePreference interface_theme { ThemePreference::System };
     ThemePreference website_color_scheme { ThemePreference::System };
     ColorTheme color_theme { ColorTheme::Neutral };
+    // Whether the toolbar and the tabs fade in and out as they slide, when they hide themselves.
+    bool fade_chrome { true };
 };
 
 enum class HostSetting : u8 {

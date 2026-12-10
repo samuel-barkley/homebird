@@ -5892,6 +5892,78 @@ void TabWidget::place_auto_hiding_chrome()
     update_vertical_tabs_content_separator();
     update_vertical_tabs_content_overlay();
     update_tab_title_popout();
+    update_chrome_fade();
+}
+
+// What fades: the toolbar, the tabs, and the panel that the address field sits in.
+static Vector<QPointer<QWidget>> chrome_fade_widgets(WindowToolbar& toolbar, QWidget& tabs)
+{
+    Vector<QPointer<QWidget>> widgets;
+    widgets.append(&toolbar);
+    widgets.append(&tabs);
+    if (auto* panel = toolbar.field_panel())
+        widgets.append(panel);
+    return widgets;
+}
+
+// While the chrome moves, it blends into the page. Qt can only blend it with what it paints itself, so the page is
+// painted by Qt, as under a card that floats over it, until the chrome has stopped, and goes back to the native
+// presentation then. The setting is read when a motion starts, so a change of it applies to the next.
+void TabWidget::update_chrome_fade()
+{
+    auto progress = chrome_progress();
+    auto state = m_chrome_reveal ? m_chrome_reveal->state() : ChromeReveal::State::Hidden;
+    auto is_moving = chrome_auto_hides() && (state == ChromeReveal::State::Revealing || state == ChromeReveal::State::Concealing)
+        && progress > 0 && progress < 1;
+    if (!is_moving) {
+        end_chrome_fade();
+        return;
+    }
+
+    auto* current = current_index() >= 0 ? tab(current_index()) : nullptr;
+    if (!m_chrome_is_fading) {
+        if (!Application::settings().appearance().fade_chrome || !current)
+            return;
+        m_chrome_is_fading = true;
+        for (auto const& widget : chrome_fade_widgets(*m_toolbar, *m_vertical_tab_bar_column)) {
+            if (widget)
+                widget->setGraphicsEffect(new QGraphicsOpacityEffect(widget));
+        }
+    }
+
+    // NB: The tab that is current can change while the chrome moves.
+    if (m_chrome_fade_tab != current) {
+        for (auto const& widget : chrome_fade_widgets(*m_toolbar, *m_vertical_tab_bar_column)) {
+            if (!widget)
+                continue;
+            if (m_chrome_fade_tab)
+                m_chrome_fade_tab->view().remove_floating_surface(*widget);
+            if (current)
+                current->view().add_floating_surface(*widget);
+        }
+        m_chrome_fade_tab = current;
+    }
+
+    for (auto const& widget : chrome_fade_widgets(*m_toolbar, *m_vertical_tab_bar_column)) {
+        if (widget) {
+            if (auto* effect = as_if<QGraphicsOpacityEffect>(widget->graphicsEffect()))
+                effect->setOpacity(progress);
+        }
+    }
+}
+
+void TabWidget::end_chrome_fade()
+{
+    if (!exchange(m_chrome_is_fading, false))
+        return;
+    for (auto const& widget : chrome_fade_widgets(*m_toolbar, *m_vertical_tab_bar_column)) {
+        if (!widget)
+            continue;
+        widget->setGraphicsEffect(nullptr);
+        if (m_chrome_fade_tab)
+            m_chrome_fade_tab->view().remove_floating_surface(*widget);
+    }
+    m_chrome_fade_tab = nullptr;
 }
 
 // The chrome stays shown while the address field or the tabs have the keyboard focus, so that it is not hidden under
