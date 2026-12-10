@@ -21,6 +21,7 @@
 class QAction;
 class QHBoxLayout;
 class QToolButton;
+class QVariantAnimation;
 
 namespace Ladybird {
 
@@ -148,6 +149,12 @@ private:
     bool field_panel_should_expand() const;
     void update_field_panel();
     void update_address_card();
+    void place_address_card();
+    void animate_address_card(qreal target);
+    void address_card_motion_finished();
+    void hide_address_card_now();
+    void begin_address_card_fade();
+    void end_address_card_fade();
     void apply_field_panel_expansion(bool);
     void location_editing_changed();
     void raise_field_panel();
@@ -170,6 +177,14 @@ private:
     QWidget* m_suggestions_area { nullptr };
     bool m_address_card_mode { false };
     bool m_address_card_open { false };
+    // The card rises a little as it fades in, and fades out as it closes. Its progress is 0 while it is gone and 1 once
+    // it is open, and it stays visible while it closes.
+    QVariantAnimation* m_address_card_animation { nullptr };
+    qreal m_address_card_progress { 1 };
+    bool m_address_card_closing { false };
+    bool m_address_card_is_fading { false };
+    QRect m_address_card_rect;
+    QPointer<Tab> m_address_card_fade_tab;
     bool m_window_controls_visible { false };
     bool m_window_controls_on_left { false };
     int m_sidebar_inset { 0 };

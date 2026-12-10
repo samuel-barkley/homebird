@@ -740,6 +740,8 @@ static constexpr int FIELD_PANEL_LIST_HORIZONTAL_PADDING = 3;
 // window's height from the top.
 static constexpr int ADDRESS_CARD_WIDTH = 640;
 static constexpr int ADDRESS_CARD_TOP_DIVISOR = 3;
+// The card rises this far as it opens.
+static constexpr int ADDRESS_CARD_RISE = 6;
 
 // The address field floats over its place in the toolbar, in a panel that stacks above the page and the sidebar, so that
 // it can grow over the page while the field keeps the keyboard focus. On macOS, the panel is a native child of the
@@ -1605,6 +1607,7 @@ void WindowToolbar::set_address_card_mode(bool address_card_mode)
         return;
     m_address_card_mode = address_card_mode;
     m_address_card_open = false;
+    hide_address_card_now();
     update_field_panel();
 }
 
@@ -1645,10 +1648,15 @@ void WindowToolbar::update_address_card()
 {
     if (!m_address_card_open || !m_location_edit) {
         m_address_card_open = false;
-        apply_field_panel_expansion(false);
-        if (m_location_edit)
-            m_location_edit->set_address_card_style(false);
-        m_field_panel->hide();
+        if (m_address_card_closing)
+            return;
+        // NB: The card fades out where it is, then goes. It is a panel that fades only while it is shown.
+        if (m_location_edit && m_field_panel->isVisible() && !SystemAppearance::prefers_reduced_motion()) {
+            m_address_card_closing = true;
+            animate_address_card(0);
+            return;
+        }
+        hide_address_card_now();
         return;
     }
 
@@ -1659,13 +1667,108 @@ void WindowToolbar::update_address_card()
     auto width = max(FIELD_PANEL_MINIMUM_WIDTH, min(ADDRESS_CARD_WIDTH, window.width() - 2 * FIELD_PANEL_WINDOW_MARGIN));
     auto top = window.height() / ADDRESS_CARD_TOP_DIVISOR;
     auto height = min(m_field_panel->sizeHint().height(), max(0, window.height() - top));
-    auto was_visible = m_field_panel->isVisible();
-    auto geometry = QRect((window.width() - width) / 2, top, width, height);
-    if (was_visible && m_field_panel->geometry() == geometry)
+    auto rect = QRect((window.width() - width) / 2, top, width, height);
+    auto changed = rect != m_address_card_rect;
+    m_address_card_rect = rect;
+
+    // NB: A card that is opened again as it closes comes back from where it was.
+    if (m_address_card_closing) {
+        m_address_card_closing = false;
+        place_address_card();
+        animate_address_card(1);
         return;
-    m_field_panel->setGeometry(geometry);
-    m_field_panel->show();
-    raise_field_panel();
+    }
+    if (!m_field_panel->isVisible()) {
+        m_address_card_progress = 0;
+        place_address_card();
+        m_field_panel->show();
+        raise_field_panel();
+        animate_address_card(1);
+        return;
+    }
+    if (changed)
+        place_address_card();
+}
+
+void WindowToolbar::place_address_card()
+{
+    auto rise = qRound((1 - m_address_card_progress) * ADDRESS_CARD_RISE);
+    m_field_panel->setGeometry(m_address_card_rect.translated(0, rise));
+    if (auto* effect = as_if<QGraphicsOpacityEffect>(m_field_panel->graphicsEffect()))
+        effect->setOpacity(m_address_card_progress);
+}
+
+void WindowToolbar::animate_address_card(qreal target)
+{
+    if (!m_address_card_animation) {
+        m_address_card_animation = new QVariantAnimation(this);
+        connect(m_address_card_animation, &QVariantAnimation::valueChanged, this, [this](QVariant const& value) {
+            m_address_card_progress = value.toReal();
+            place_address_card();
+        });
+        connect(m_address_card_animation, &QVariantAnimation::finished, this, &WindowToolbar::address_card_motion_finished);
+    }
+    m_address_card_animation->stop();
+
+    if (SystemAppearance::prefers_reduced_motion()) {
+        m_address_card_progress = target;
+        place_address_card();
+        address_card_motion_finished();
+        return;
+    }
+
+    begin_address_card_fade();
+    auto opening = target > m_address_card_progress;
+    m_address_card_animation->setDuration(opening ? Motion::BASE : Motion::EXIT);
+    m_address_card_animation->setEasingCurve(opening ? Motion::enter_easing() : Motion::exit_easing());
+    m_address_card_animation->setStartValue(m_address_card_progress);
+    m_address_card_animation->setEndValue(target);
+    m_address_card_animation->start();
+}
+
+void WindowToolbar::address_card_motion_finished()
+{
+    end_address_card_fade();
+    if (m_address_card_progress <= 0)
+        hide_address_card_now();
+}
+
+// Puts the card away at once, as it closes or as the layout changes under it.
+void WindowToolbar::hide_address_card_now()
+{
+    if (!m_field_panel)
+        return;
+    m_address_card_closing = false;
+    if (m_address_card_animation)
+        m_address_card_animation->stop();
+    end_address_card_fade();
+    apply_field_panel_expansion(false);
+    if (m_location_edit)
+        m_location_edit->set_address_card_style(false);
+    m_address_card_progress = 1;
+    m_field_panel->hide();
+}
+
+// While it fades, the page is painted by Qt, so that the card can blend into it.
+void WindowToolbar::begin_address_card_fade()
+{
+    if (m_address_card_is_fading || !Application::settings().appearance().fade_chrome || !m_tab || !m_tab->is_loaded())
+        return;
+    m_address_card_is_fading = true;
+    m_field_panel->setGraphicsEffect(new QGraphicsOpacityEffect(m_field_panel));
+    m_address_card_fade_tab = m_tab;
+    m_tab->view().add_floating_surface(*m_field_panel);
+    place_address_card();
+}
+
+void WindowToolbar::end_address_card_fade()
+{
+    if (!exchange(m_address_card_is_fading, false))
+        return;
+    m_field_panel->setGraphicsEffect(nullptr);
+    if (m_address_card_fade_tab)
+        m_address_card_fade_tab->view().remove_floating_surface(*m_field_panel);
+    m_address_card_fade_tab = nullptr;
 }
 
 void WindowToolbar::update_field_panel()
@@ -1898,6 +2001,9 @@ void WindowToolbar::show_tab(Tab& tab)
 
 void WindowToolbar::show_location_edit(LocationEdit* location_edit)
 {
+    // NB: A card that is closing shows the field that it was opened for, which goes with its tab.
+    if (m_address_card_closing && m_location_edit != location_edit)
+        hide_address_card_now();
     if (m_location_edit && m_location_edit != location_edit) {
         m_location_edit->hide();
         m_location_edit->set_suggestions_host(nullptr);

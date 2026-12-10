@@ -5904,7 +5904,8 @@ static Vector<QPointer<QWidget>> chrome_fade_widgets(WindowToolbar& toolbar, QWi
     Vector<QPointer<QWidget>> widgets;
     widgets.append(&toolbar);
     widgets.append(&tabs);
-    if (auto* panel = toolbar.field_panel())
+    // NB: In its card, the field is not part of the chrome, and fades by itself.
+    if (auto* panel = toolbar.field_panel(); panel && !toolbar.is_address_card_mode())
         widgets.append(panel);
     return widgets;
 }
