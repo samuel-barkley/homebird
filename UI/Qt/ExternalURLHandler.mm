@@ -5,6 +5,7 @@
  */
 
 #include <AK/AtomicRefCounted.h>
+#include <LibWebCommon/Branding.h>
 
 #import <Cocoa/Cocoa.h>
 #import <UI/Qt/Conversions.h>
@@ -86,7 +87,7 @@ void resolve_external_url_handler(URL::URL const& url, WebView::ExternalURLHandl
     bool is_ladybird = false;
     if (auto* bundle_identifier = [[NSBundle bundleWithURL:application_url] bundleIdentifier]; bundle_identifier != nil) {
         auto* own_identifier = [[NSBundle mainBundle] bundleIdentifier];
-        is_ladybird = [bundle_identifier caseInsensitiveCompare:@"org.ladybird.Ladybird"] == NSOrderedSame
+        is_ladybird = [bundle_identifier caseInsensitiveCompare:@PRODUCT_APP_ID] == NSOrderedSame
             || (own_identifier != nil && [bundle_identifier caseInsensitiveCompare:own_identifier] == NSOrderedSame);
     }
 

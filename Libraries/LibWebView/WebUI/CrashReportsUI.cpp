@@ -10,6 +10,7 @@
 #include <AK/JsonObject.h>
 #include <LibCrypto/Hash/Hash.h>
 #include <LibURL/Parser.h>
+#include <LibWebCommon/Branding.h>
 #include <LibWebView/CrashReportDiagnostics.h>
 #include <LibWebView/CrashReportStore.h>
 #include <LibWebView/WebUI/CrashReportsUI.h>
@@ -37,7 +38,7 @@ static StringView plain_process_name(StringView process)
         return "Video decoder"sv;
     if (process == "ladybird-webrtc"sv || process == "WebRTCClient"sv)
         return "WebRTC process"sv;
-    return "Ladybird"sv;
+    return PRODUCT_NAME ""sv;
 }
 
 static Optional<String> website_host(String const& website)

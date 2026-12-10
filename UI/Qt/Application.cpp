@@ -21,6 +21,7 @@
 #include <LibURL/InternalURLs.h>
 #include <LibURL/Parser.h>
 #include <LibURL/URL.h>
+#include <LibWebCommon/Branding.h>
 #include <LibWebCommon/MimeSniff/MimeType.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/AutocompleteService.h>
@@ -227,7 +228,7 @@ static void install_orca_scripts()
 
     auto orca_dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
         + QStringLiteral("/orca");
-    auto dest_dir = QDir(orca_dir + QStringLiteral("/orca-scripts/Ladybird"));
+    auto dest_dir = QDir(orca_dir + QStringLiteral("/orca-scripts/" PRODUCT_NAME));
 
     if (!dest_dir.exists())
         dest_dir.mkpath(QStringLiteral("."));
@@ -1209,7 +1210,7 @@ void Application::will_create_event_loop(Main::Arguments& arguments)
     m_application = make<LadybirdQApplication>(arguments);
     // NB: Qt names the application after its executable by default, but accessibility tools and window managers know
     //     it by this name.
-    QCoreApplication::setApplicationName(QStringLiteral("Ladybird"));
+    QCoreApplication::setApplicationName(QStringLiteral(PRODUCT_NAME));
     auto qt_version = WebView::version_number_from(StringView { qVersion(), strlen(qVersion()) });
     auto ui_toolkit = qt_version.is_empty() ? "Qt"_string : MUST(String::formatted("Qt {}", qt_version));
     WebView::set_ui_toolkit_for_reports(move(ui_toolkit), ak_string_from_qstring(QGuiApplication::platformName()));
@@ -1218,7 +1219,7 @@ void Application::will_create_event_loop(Main::Arguments& arguments)
     new PNGMimeConverter;
 #endif
 #if defined(AK_OS_LINUX)
-    QGuiApplication::setDesktopFileName(QStringLiteral("org.ladybird.Ladybird"));
+    QGuiApplication::setDesktopFileName(QStringLiteral(PRODUCT_APP_ID));
     Ladybird::clip_translucent_windows_that_cannot_blend();
 #endif
 #if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)

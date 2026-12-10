@@ -14,6 +14,7 @@
 #include <LibCore/EventLoop.h>
 #include <LibCore/System.h>
 #include <LibThreading/ThreadPool.h>
+#include <LibWebCommon/Branding.h>
 #include <LibWebView/DesktopPortal.h>
 #include <UI/Qt/ExternalURLActivationToken.h>
 #include <UI/Qt/ExternalURLHandler.h>
@@ -22,7 +23,7 @@
 
 namespace Ladybird {
 
-static constexpr auto default_ladybird_desktop_id = "org.ladybird.Ladybird.desktop"sv;
+static constexpr auto default_ladybird_desktop_id = PRODUCT_APP_ID ".desktop"sv;
 static Core::EventLoop* s_main_thread_event_loop;
 
 struct LadybirdAppLaunchContext {

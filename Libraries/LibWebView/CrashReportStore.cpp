@@ -20,6 +20,7 @@
 #include <LibCore/Process.h>
 #include <LibCore/StandardPaths.h>
 #include <LibCore/System.h>
+#include <LibWebCommon/Branding.h>
 #include <LibWebView/CrashReport.h>
 #include <LibWebView/CrashReportStore.h>
 #include <LibWebView/ProcessManager.h>
@@ -43,7 +44,7 @@ using namespace Core::CrashReportData;
 
 ByteString CrashReportStore::default_directory()
 {
-    return LexicalPath::join(Core::StandardPaths::user_data_directory(), "Ladybird"sv, "CrashReports"sv).string();
+    return LexicalPath::join(Core::StandardPaths::user_data_directory(), PRODUCT_NAME ""sv, "CrashReports"sv).string();
 }
 
 // The browser's own store. It moves into the profile once the profile is known.
