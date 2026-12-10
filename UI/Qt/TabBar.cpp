@@ -6041,6 +6041,8 @@ void TabWidget::set_chrome_pinned(bool pinned)
 
 void TabWidget::update_tab_chrome_visibility()
 {
+    // NB: The address field is in a card while the chrome hides itself, and has no place in the toolbar.
+    m_toolbar->set_address_card_mode(chrome_auto_hides());
     auto tab_layout = m_tab_bar->tab_layout();
     auto is_horizontal = tab_layout == TabLayout::Horizontal;
     auto show_top_row = m_tab_bar_visible && is_horizontal;

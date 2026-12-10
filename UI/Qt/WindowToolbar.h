@@ -105,6 +105,15 @@ public:
     // The panel that the address field sits in, over the page and not in the toolbar.
     QWidget* field_panel() const;
 
+    // While the chrome hides itself, the toolbar has no address field. It is a card that opens over the page, a third of
+    // the way down from the top of the window, and closes when the field loses the focus. The toolbar's slot for the
+    // field stays, as an empty gap that the window can be dragged by.
+    void set_address_card_mode(bool);
+    bool is_address_card_mode() const { return m_address_card_mode; }
+    // Opens the card, so that the field is shown to take the focus.
+    void open_address_card();
+    bool is_address_card_open() const { return m_address_card_mode && m_address_card_open; }
+
 private:
     virtual bool event(QEvent*) override;
     virtual bool eventFilter(QObject*, QEvent*) override;
@@ -136,6 +145,9 @@ private:
     void host_field_in_panel();
     bool field_panel_should_expand() const;
     void update_field_panel();
+    void update_address_card();
+    void apply_field_panel_expansion(bool);
+    void location_editing_changed();
     void raise_field_panel();
     void apply_contents_opacity();
     void update_performance_monitor_row();
@@ -154,6 +166,8 @@ private:
     QPointer<FieldPanel> m_field_panel;
     QWidget* m_field_slot { nullptr };
     QWidget* m_suggestions_area { nullptr };
+    bool m_address_card_mode { false };
+    bool m_address_card_open { false };
     bool m_window_controls_visible { false };
     bool m_window_controls_on_left { false };
     int m_sidebar_inset { 0 };

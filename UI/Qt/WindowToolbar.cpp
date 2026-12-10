@@ -736,6 +736,10 @@ static constexpr int FIELD_PANEL_WINDOW_MARGIN = 8;
 static constexpr int FIELD_PANEL_DIVIDER_INSET = 8;
 static constexpr int FIELD_PANEL_LIST_VERTICAL_PADDING = 6;
 static constexpr int FIELD_PANEL_LIST_HORIZONTAL_PADDING = 3;
+// The address card is this wide, or as wide as the window leaves room for, and its top edge is this fraction of the
+// window's height from the top.
+static constexpr int ADDRESS_CARD_WIDTH = 640;
+static constexpr int ADDRESS_CARD_TOP_DIVISOR = 3;
 
 // The address field floats over its place in the toolbar, in a panel that stacks above the page and the sidebar, so that
 // it can grow over the page while the field keeps the keyboard focus. On macOS, the panel is a native child of the
@@ -828,7 +832,7 @@ private:
         auto radius = static_cast<qreal>(ChromeStyle::LOCATION_EDIT_CORNER_RADIUS);
         painter.drawRoundedRect(QRectF(rect()), radius, radius);
 #endif
-        if (m_suggestions_area)
+        if (m_suggestions_area && m_suggestions_area->isVisibleTo(this))
             painter.fillRect(QRect(FIELD_PANEL_DIVIDER_INSET, m_suggestions_area->y(), width() - (2 * FIELD_PANEL_DIVIDER_INSET), 1), Theme::panel().separator_soft);
     }
 
@@ -1574,23 +1578,81 @@ void WindowToolbar::raise_field_panel()
 #endif
 }
 
+void WindowToolbar::apply_field_panel_expansion(bool expanded)
+{
+    if (expanded == m_field_panel->is_expanded())
+        return;
+    m_field_panel->set_expanded(expanded);
+    m_suggestions_area->setVisible(expanded);
+    // NB: The grown panel is the field's surface, so the field fills its top row, where it was.
+    m_location_edit_layout->setContentsMargins(expanded ? QMargins() : field_margins_at_rest());
+    // A click outside the grown panel shrinks it back.
+    if (expanded)
+        qApp->installEventFilter(this);
+    else
+        qApp->removeEventFilter(this);
+}
+
+void WindowToolbar::set_address_card_mode(bool address_card_mode)
+{
+    if (m_address_card_mode == address_card_mode)
+        return;
+    m_address_card_mode = address_card_mode;
+    m_address_card_open = false;
+    update_field_panel();
+}
+
+void WindowToolbar::open_address_card()
+{
+    if (!m_address_card_mode || !m_field_panel || !m_location_edit)
+        return;
+    m_address_card_open = true;
+    update_field_panel();
+}
+
+// The card closes when its field stops being edited, as it loses the focus.
+void WindowToolbar::location_editing_changed()
+{
+    if (m_address_card_mode && m_address_card_open && m_location_edit && !m_location_edit->is_editing_location() && !m_location_edit->has_parked_editing_session())
+        m_address_card_open = false;
+    update_field_panel();
+}
+
+// The card is a panel of its own over the page, as wide as the room allows, and as tall as the field and its suggestions.
+// Its top edge stays where it is as the list grows.
+void WindowToolbar::update_address_card()
+{
+    if (!m_address_card_open || !m_location_edit) {
+        m_address_card_open = false;
+        apply_field_panel_expansion(false);
+        m_field_panel->hide();
+        return;
+    }
+
+    apply_field_panel_expansion(true);
+    m_suggestions_area->setVisible(m_location_edit->property("autocompleteOpen").toBool());
+
+    auto& window = *m_field_panel->parentWidget();
+    auto width = max(FIELD_PANEL_MINIMUM_WIDTH, min(ADDRESS_CARD_WIDTH, window.width() - 2 * FIELD_PANEL_WINDOW_MARGIN));
+    auto top = window.height() / ADDRESS_CARD_TOP_DIVISOR;
+    auto height = min(m_field_panel->sizeHint().height(), max(0, window.height() - top));
+    m_field_panel->setGeometry(QRect((window.width() - width) / 2, top, width, height));
+    m_field_panel->show();
+    raise_field_panel();
+}
+
 void WindowToolbar::update_field_panel()
 {
     if (!m_field_panel)
         return;
 
-    auto expanded = field_panel_should_expand();
-    if (expanded != m_field_panel->is_expanded()) {
-        m_field_panel->set_expanded(expanded);
-        m_suggestions_area->setVisible(expanded);
-        // NB: The grown panel is the field's surface, so the field fills its top row, where it was.
-        m_location_edit_layout->setContentsMargins(expanded ? QMargins() : field_margins_at_rest());
-        // A click outside the grown panel shrinks it back.
-        if (expanded)
-            qApp->installEventFilter(this);
-        else
-            qApp->removeEventFilter(this);
+    if (m_address_card_mode) {
+        update_address_card();
+        return;
     }
+
+    auto expanded = field_panel_should_expand();
+    apply_field_panel_expansion(expanded);
 
     m_field_panel->set_in_sidebar(m_arrangement == ToolbarArrangement::Sidebar);
 
@@ -1819,7 +1881,7 @@ void WindowToolbar::show_location_edit(LocationEdit* location_edit)
     if (location_edit) {
         location_edit->set_shows_host_only(m_arrangement == ToolbarArrangement::Sidebar);
         location_edit->set_suggestions_host(m_suggestions_area);
-        QObject::connect(location_edit, &LocationEdit::editing_location_changed, this, &WindowToolbar::update_field_panel, Qt::UniqueConnection);
+        QObject::connect(location_edit, &LocationEdit::editing_location_changed, this, &WindowToolbar::location_editing_changed, Qt::UniqueConnection);
         location_edit->installEventFilter(this);
         location_edit->show();
     }

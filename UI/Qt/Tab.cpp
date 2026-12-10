@@ -1173,6 +1173,8 @@ void Tab::focus_location_editor(FocusRingTransition focus_ring_transition)
     if (!is_loaded())
         return;
 
+    // NB: While the chrome hides itself, the field is in a card that must be opened for the field to take the focus.
+    m_window->toolbar().open_address_card();
 #if defined(AK_OS_MACOS)
     make_appkit_window_first_responder(*m_location_edit);
 #endif
