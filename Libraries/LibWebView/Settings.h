@@ -175,6 +175,7 @@ enum class ConfigVariableID : u8 {
     UseClientSideWindowDecorations,
     VerticalTabsHoverExpandDelay,
     VerticalTabsHoverExpandAnimationDuration,
+    ChromeRevealDelay,
     MaximumDiskCacheSize,
     MaximumConnectionsPerDownload,
     SplitDownloadsWithoutValidators,

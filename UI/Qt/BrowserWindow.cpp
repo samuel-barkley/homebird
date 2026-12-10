@@ -1851,9 +1851,56 @@ void BrowserWindow::handle_chrome_reveal_event(QEvent& event)
         reveal->key_was_used();
         break;
 
+    case QEvent::MouseMove: {
+        auto const& mouse_event = static_cast<QMouseEvent const&>(event);
+        reveal->pointer_moved(m_tabs_container->point_is_over_chrome(m_tabs_container->mapFromGlobal(mouse_event.globalPosition().toPoint())));
+        break;
+    }
+
     default:
         break;
     }
+}
+
+// Menus and popovers are windows of their own, so the filter for this window's widgets doesn't see them. They hold the
+// chrome while they are open, and the key that showed it may come up while one is.
+void BrowserWindow::handle_chrome_popup_event(QWidget& popup, QEvent& event)
+{
+    auto* reveal = m_tabs_container->chrome_reveal();
+    if (!reveal || !m_tabs_container->chrome_auto_hides())
+        return;
+    if (popup.windowType() != Qt::Popup || (popup.parentWidget() && popup.parentWidget()->window() != this))
+        return;
+
+    switch (event.type()) {
+    case QEvent::Show:
+    case QEvent::Hide:
+        // NB: The popup is not yet, or still, the active one while its event is being handled.
+        QTimer::singleShot(0, this, [this] {
+            m_tabs_container->update_chrome_popup_hold();
+        });
+        break;
+    case QEvent::KeyRelease: {
+        auto const& key_event = static_cast<QKeyEvent const&>(event);
+        if (event.spontaneous() && !key_event.isAutoRepeat() && key_event.key() == Qt::Key_Alt)
+            reveal->key_went_up();
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void BrowserWindow::toggle_chrome_pin()
+{
+    m_chrome_is_pinned = !m_chrome_is_pinned;
+    m_tabs_container->set_chrome_pinned(m_chrome_is_pinned);
+    Application::the().update_vertical_tabs_action();
+}
+
+bool BrowserWindow::chrome_auto_hides() const
+{
+    return m_tabs_container->chrome_auto_hides();
 }
 
 void BrowserWindow::reveal_menu_bar_temporarily()
@@ -2157,6 +2204,9 @@ void BrowserWindow::place_popup_window(Web::HTML::WebViewHints const& hints, QSc
 
 void BrowserWindow::enter_fullscreen()
 {
+    // NB: Nothing holds the toolbar and the tabs while the page is full screen, not even the pin.
+    if (auto* reveal = m_tabs_container->chrome_reveal())
+        reveal->reset();
     m_tabs_container->set_tab_bar_visible(false);
     update_menu_bar_visibility();
 
@@ -2175,6 +2225,7 @@ void BrowserWindow::exit_fullscreen()
         return;
 
     m_tabs_container->set_tab_bar_visible(true);
+    m_tabs_container->set_chrome_pinned(m_chrome_is_pinned);
     update_menu_bar_visibility();
 
     // A full-screen window is no longer maximized, so it has to ask to be maximized again. On macOS, the window is
@@ -2227,6 +2278,10 @@ bool BrowserWindow::event(QEvent* event)
         QTimer::singleShot(50, this, [this] {
             refresh_resize_cursor_at_current_position(true);
         });
+    } else if (event->type() == QEvent::Leave) {
+        // NB: Once the pointer is out of the window, no more moves tell that it is away from the chrome.
+        if (auto* reveal = m_tabs_container->chrome_reveal())
+            reveal->pointer_moved(false);
     } else if (event->type() == QEvent::WindowDeactivate || event->type() == QEvent::Hide) {
         clear_resize_cursor();
         m_alt_key_pressed_alone = false;
@@ -2242,6 +2297,8 @@ bool BrowserWindow::event(QEvent* event)
 bool BrowserWindow::eventFilter(QObject* object, QEvent* event)
 {
     auto* widget = as_if<QWidget>(object);
+    if (widget && widget->isWindow())
+        handle_chrome_popup_event(*widget, *event);
     if (!widget || widget->window() != this)
         return QMainWindow::eventFilter(object, event);
     handle_chrome_reveal_event(*event);

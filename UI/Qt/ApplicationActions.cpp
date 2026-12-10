@@ -345,8 +345,13 @@ void Application::create_application_actions(PageOptions const& options)
     m_move_focus_action->setShortcut(QKeySequence(Qt::Key_F6));
 
     m_toggle_sidebar_action = make_action("Show Sidebar"sv, [this]() {
-        if (auto* window = active_window_if_any())
-            window->toggle_sidebar();
+        if (auto* window = active_window_if_any()) {
+            // NB: With the toolbar and the tabs hiding themselves, the shortcut keeps them shown instead.
+            if (window->chrome_auto_hides())
+                window->toggle_chrome_pin();
+            else
+                window->toggle_sidebar();
+        }
     });
 #if defined(AK_OS_MACOS)
     m_toggle_sidebar_action->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_S));
@@ -777,8 +782,17 @@ void Application::update_vertical_tabs_action() const
     auto const& tab_settings = Application::settings().tab_settings();
     auto* window = active_window_if_any();
 
-    // NB: With the chrome hiding itself there is no sidebar to show. Phase 4 of the out of the way chrome plan turns
-    //     this action into "Keep Toolbar and Tabs Shown".
+    // NB: With the chrome hiding itself there is no sidebar to show. The action keeps the toolbar and the tabs shown in
+    //     the window instead.
+    if (window ? window->chrome_auto_hides() : false) {
+        m_toggle_sidebar_action->setCheckable(true);
+        m_toggle_sidebar_action->setChecked(window->is_chrome_pinned());
+        m_toggle_sidebar_action->setVisible(true);
+        m_toggle_sidebar_action->setText("Keep Toolbar and Tabs Shown");
+        m_toggle_sidebar_action->setToolTip(m_toggle_sidebar_action->text());
+        return;
+    }
+    m_toggle_sidebar_action->setCheckable(false);
     m_toggle_sidebar_action->setVisible(tab_settings.vertical_tabs_enabled && !tab_settings.chrome_auto_hide);
 
     auto expanded = window ? window->is_sidebar_expanded() : tab_settings.vertical_tabs_expanded;

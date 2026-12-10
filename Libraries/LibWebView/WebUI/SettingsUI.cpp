@@ -55,7 +55,7 @@ static bool should_show_config_variable(ConfigVariableID id)
         return !BROWSER_IS_FINAL_RELEASE;
     if (id == ConfigVariableID::UseClientSideWindowDecorations)
         return Application::the().supports_client_side_window_decorations();
-    if (id == ConfigVariableID::VerticalTabsHoverExpandDelay || id == ConfigVariableID::VerticalTabsHoverExpandAnimationDuration)
+    if (id == ConfigVariableID::VerticalTabsHoverExpandDelay || id == ConfigVariableID::VerticalTabsHoverExpandAnimationDuration || id == ConfigVariableID::ChromeRevealDelay)
         return Application::the().supports_vertical_tabs();
     return true;
 }

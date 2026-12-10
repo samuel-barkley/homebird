@@ -177,6 +177,14 @@ static auto const& CONFIG_VARIABLE_DEFINITIONS = *new Array<ConfigVariableDefini
         .array_element_type = {},
     },
     {
+        .id = ConfigVariableID::ChromeRevealDelay,
+        .name = "ui.chrome.reveal_delay_ms"sv,
+        .title = "Toolbar and tabs reveal delay"sv,
+        .description = "Delay in milliseconds that Option or Alt must be held alone before the toolbar and tabs slide in, when they hide themselves. A shortcut such as Option+E is pressed within this time and so shows nothing. Set to 0 to show them at once."sv,
+        .default_value = 130,
+        .array_element_type = {},
+    },
+    {
         .id = ConfigVariableID::MaximumDiskCacheSize,
         .name = "network.http_cache.maximum_size_mb"sv,
         .title = "Maximum disk cache size"sv,
@@ -440,7 +448,7 @@ static bool config_variable_value_is_valid(ConfigVariableDefinition const& varia
     if (!json_value_matches_type(value, variable.default_value.type()))
         return false;
 
-    if (variable.id == ConfigVariableID::VerticalTabsHoverExpandDelay || variable.id == ConfigVariableID::VerticalTabsHoverExpandAnimationDuration) {
+    if (variable.id == ConfigVariableID::VerticalTabsHoverExpandDelay || variable.id == ConfigVariableID::VerticalTabsHoverExpandAnimationDuration || variable.id == ConfigVariableID::ChromeRevealDelay) {
         auto milliseconds = value.get_int();
         return milliseconds.has_value() && *milliseconds >= 0 && value.get_double_with_precision_loss().value() == *milliseconds;
     }

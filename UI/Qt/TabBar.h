@@ -405,6 +405,14 @@ public:
     // collapsed tabs. The page never moves for them.
     bool chrome_auto_hides() const;
     ChromeReveal* chrome_reveal() const { return m_chrome_reveal; }
+    // Whether the point, in this widget's coordinates, is over the toolbar or the tabs, with some room around them.
+    bool point_is_over_chrome(QPoint) const;
+    // A popover that hangs from the widget is about to be placed. If the widget is in the toolbar or the tabs, they
+    // show at once, so that it is placed by where they are.
+    void reveal_chrome_for_popover_anchor(QWidget& anchor);
+    // Keeps the toolbar and the tabs shown while a menu or a popover from them is open.
+    void update_chrome_popup_hold();
+    void set_chrome_pinned(bool);
     void update_tab_layout();
     void place_horizontal_new_tab_button();
     int horizontal_tab_strip_drag_space() const;
@@ -439,6 +447,7 @@ private:
     qreal chrome_progress() const;
     void place_auto_hiding_chrome();
     void update_chrome_focus_hold();
+    bool is_in_chrome(QWidget const&) const;
     int sidebar_ladybird_button_inset(bool after_window_controls) const;
     bool toolbar_is_in_sidebar() const;
     int vertical_tabs_header_spacing() const;
@@ -522,6 +531,7 @@ private:
     WindowControlsReveal* m_window_controls_reveal { nullptr };
     TabTitlePopout* m_tab_title_popout { nullptr };
     ChromeReveal* m_chrome_reveal { nullptr };
+    bool m_chrome_is_pinned { false };
     WindowToolbar* m_toolbar { nullptr };
     BookmarksBarContainer* m_bookmarks_bar { nullptr };
     QWidget* m_notification_bar_column { nullptr };

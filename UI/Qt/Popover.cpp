@@ -7,6 +7,7 @@
 #include <AK/StdLibExtras.h>
 #include <AK/TemporaryChange.h>
 #include <AK/TypeCasts.h>
+#include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/Motion.h>
 #include <UI/Qt/Popover.h>
@@ -554,8 +555,17 @@ void MessagePopover::hideEvent(QHideEvent* event)
 
 // Places the popover's card below the anchor with their left or right edges aligned, kept on the anchor's screen, and
 // above the anchor when there is no room below it. Only the shadow around the card may reach past the edge of the screen.
+// A popover that hangs from the toolbar or the tabs can open while they are out of the window, such as a permission
+// prompt that no one asked for. They show first, so that the popover is placed by where they are.
+static void show_chrome_for_anchor(QWidget& anchor)
+{
+    if (auto* window = qobject_cast<BrowserWindow*>(anchor.window()))
+        window->reveal_chrome_for_popover_anchor(anchor);
+}
+
 void move_popover_below(Popover& popover, QWidget& anchor, PopoverAlignment alignment, Optional<QRect> anchor_rect)
 {
+    show_chrome_for_anchor(anchor);
     auto rect = anchor_rect.value_or(anchor.rect());
     auto card_size = popover.size().shrunkBy(POPOVER_SHADOW_MARGINS);
     auto anchor_position = anchor.mapToGlobal(rect.bottomRight());
@@ -583,6 +593,7 @@ void move_popover_below(Popover& popover, QWidget& anchor, PopoverAlignment alig
 
 void move_popover_above(Popover& popover, QWidget& anchor, PopoverAlignment alignment)
 {
+    show_chrome_for_anchor(anchor);
     auto rect = anchor.rect();
     auto card_size = popover.size().shrunkBy(POPOVER_SHADOW_MARGINS);
     auto anchor_top_left = anchor.mapToGlobal(rect.topLeft());

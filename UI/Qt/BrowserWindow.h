@@ -260,6 +260,11 @@ public:
 
     void update_tabs_display();
     bool is_sidebar_expanded() const { return m_sidebar_expanded; }
+    // With the toolbar and the tabs hiding themselves, the user can keep them shown in a window.
+    bool chrome_auto_hides() const;
+    bool is_chrome_pinned() const { return m_chrome_is_pinned; }
+    void toggle_chrome_pin();
+    void reveal_chrome_for_popover_anchor(QWidget& anchor) { m_tabs_container->reveal_chrome_for_popover_anchor(anchor); }
     void toggle_sidebar();
 
     void rebuild_bookmarks_menu();
@@ -366,6 +371,7 @@ private:
     void create_menu_bar_window_controls();
     void handle_menu_bar_event(QWidget&, QEvent&);
     void handle_chrome_reveal_event(QEvent&);
+    void handle_chrome_popup_event(QWidget&, QEvent&);
     void reveal_menu_bar_temporarily();
     void hide_temporary_menu_bar();
     void update_menu_bar_visibility();
@@ -396,6 +402,7 @@ private:
     };
     Optional<SidebarLayout> m_sidebar_layout;
     bool m_sidebar_expanded { true };
+    bool m_chrome_is_pinned { false };
     Array<QPointer<PageCard>, 3> m_page_cards;
     QPointer<WebContentView> m_page_cards_view;
     Vector<QPointer<Tab>> m_background_tabs_from_current_tab;

@@ -275,6 +275,18 @@ static void set_dynamic_property_if_needed(QWidget& widget, char const* property
 }
 
 static QPointer<TabWidget> s_active_tab_drag_source;
+
+// The toolbar and the tabs stay shown while a tab is dragged, which may be done after the key that showed them came up.
+static void set_active_tab_drag_source(TabWidget* source)
+{
+    auto set_drag_hold = [](TabWidget* widget, bool held) {
+        if (widget && widget->chrome_reveal())
+            widget->chrome_reveal()->set_hold(ChromeHold::Drag, held);
+    };
+    set_drag_hold(s_active_tab_drag_source, false);
+    s_active_tab_drag_source = source;
+    set_drag_hold(source, true);
+}
 static QPointer<Tab> s_active_tab_dragged_tab;
 static QPointer<TabWidget> s_pending_tab_drop_target;
 static int s_pending_tab_drop_index { -1 };
@@ -2541,7 +2553,7 @@ void TabBar::drag_tab_loose(Tab& tab, QPixmap card)
     drag->setPixmap(card);
     drag->setHotSpot(tab_drag_hot_spot());
 
-    s_active_tab_drag_source = m_tab_widget;
+    set_active_tab_drag_source(m_tab_widget);
     s_active_tab_dragged_tab = dragged_tab;
     s_pending_tab_drop_target = nullptr;
     s_pending_tab_drop_index = -1;
@@ -2580,7 +2592,7 @@ void TabBar::drag_tab_loose(Tab& tab, QPixmap card)
         }
     }
 
-    s_active_tab_drag_source = nullptr;
+    set_active_tab_drag_source(nullptr);
     s_active_tab_dragged_tab = nullptr;
     s_pending_tab_drop_target = nullptr;
     s_pending_tab_drop_index = -1;
@@ -2612,7 +2624,7 @@ void TabBar::start_strip_drag(int index)
     m_tab_drag_card_offset = tab_drag_card_rect(index).topLeft() - visual_tab_rect(index).topLeft();
     m_strip_drag_card = new TabDragCard(*window(), m_tab_drag_pixmap);
 
-    s_active_tab_drag_source = m_tab_widget;
+    set_active_tab_drag_source(m_tab_widget);
     s_active_tab_dragged_tab = m_tab_widget->tab(index);
     s_pending_tab_drop_target = nullptr;
     s_pending_tab_drop_index = -1;
@@ -2671,7 +2683,7 @@ void TabBar::end_strip_drag()
     QApplication::instance()->removeEventFilter(m_strip_drag_cancellation_filter);
     m_strip_drag_cancellation_filter = nullptr;
 
-    s_active_tab_drag_source = nullptr;
+    set_active_tab_drag_source(nullptr);
     s_active_tab_dragged_tab = nullptr;
     m_pressed_tab = nullptr;
     update_tab_button_geometry();
@@ -2725,7 +2737,7 @@ void TabBar::drag_tab_in_own_window(Tab& tab)
     drag->setMimeData(mime_data);
     drag->setPixmap(no_image);
 
-    s_active_tab_drag_source = &tab_widget;
+    set_active_tab_drag_source(&tab_widget);
     s_active_tab_dragged_tab = dragged_tab;
     s_dragged_tab_has_own_window = true;
     s_pending_tab_drop_target = nullptr;
@@ -2735,7 +2747,7 @@ void TabBar::drag_tab_in_own_window(Tab& tab)
 
     auto drop_target = s_pending_tab_drop_target;
     auto drop_index = s_pending_tab_drop_index;
-    s_active_tab_drag_source = nullptr;
+    set_active_tab_drag_source(nullptr);
     s_active_tab_dragged_tab = nullptr;
     s_dragged_tab_has_own_window = false;
     s_pending_tab_drop_target = nullptr;
@@ -3580,6 +3592,9 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
     m_chrome_reveal = new ChromeReveal(this);
     m_chrome_reveal->on_progress_changed = [this] {
         place_auto_hiding_chrome();
+    };
+    m_chrome_reveal->pointer_is_over_chrome_now = [this] {
+        return point_is_over_chrome(mapFromGlobal(QCursor::pos()));
     };
     connect(qApp, &QApplication::focusChanged, this, [this] {
         update_chrome_focus_hold();
@@ -5891,6 +5906,65 @@ void TabWidget::update_chrome_focus_hold()
     auto has_focus = focus && focus->window() == window()
         && (as_if<LocationEdit>(focus) || focus == m_tab_bar || focus == m_toolbar || m_toolbar->isAncestorOf(focus) || focus == m_vertical_tab_bar_column || m_vertical_tab_bar_column->isAncestorOf(focus));
     m_chrome_reveal->set_hold(ChromeHold::Focus, has_focus && chrome_auto_hides());
+}
+
+bool TabWidget::is_in_chrome(QWidget const& widget) const
+{
+    for (auto const* ancestor = &widget; ancestor; ancestor = ancestor->parentWidget()) {
+        if (ancestor == this)
+            return false;
+        // NB: The address field is not in the toolbar, but is shown and hidden with it.
+        if (ancestor == m_toolbar || ancestor == m_vertical_tab_bar_column || as_if<LocationEdit>(ancestor))
+            return true;
+    }
+    return false;
+}
+
+// With some room around, so that a pointer that strays a little off an edge, or crosses the gap between the toolbar
+// and the tabs, does not hide them.
+static constexpr int CHROME_POINTER_MARGIN = 16;
+
+bool TabWidget::point_is_over_chrome(QPoint position) const
+{
+    if (!chrome_auto_hides() || !m_toolbar || !m_vertical_tab_bar_column)
+        return false;
+
+    auto toolbar_rect = QRect(m_toolbar->mapTo(this, QPoint()), m_toolbar->size());
+    auto tabs_rect = QRect(m_vertical_tab_bar_column->mapTo(this, QPoint()), m_vertical_tab_bar_column->size());
+    return toolbar_rect.adjusted(0, 0, 0, CHROME_POINTER_MARGIN).contains(position)
+        || tabs_rect.adjusted(0, 0, CHROME_POINTER_MARGIN, 0).contains(position);
+}
+
+void TabWidget::reveal_chrome_for_popover_anchor(QWidget& anchor)
+{
+    if (!chrome_auto_hides() || !m_chrome_reveal || !is_in_chrome(anchor))
+        return;
+    m_chrome_reveal->show_at_once_for_popup();
+    // NB: If the popover is not shown after all, nothing else would let the chrome go.
+    QTimer::singleShot(300, this, [this] {
+        update_chrome_popup_hold();
+    });
+}
+
+void TabWidget::update_chrome_popup_hold()
+{
+    if (!m_chrome_reveal)
+        return;
+
+    // NB: A menu on the page, opened while the chrome is hidden, doesn't show it. One that opens while it is shown, or
+    //     a popover, which shows it before it is placed, holds it.
+    auto* popup = QApplication::activePopupWidget();
+    auto belongs_to_window = popup && (!popup->parentWidget() || popup->parentWidget()->window() == window());
+    auto wanted = belongs_to_window && chrome_auto_hides()
+        && (m_chrome_reveal->state() == ChromeReveal::State::Shown || m_chrome_reveal->state() == ChromeReveal::State::Revealing || m_chrome_reveal->is_held(ChromeHold::Popup));
+    m_chrome_reveal->set_hold(ChromeHold::Popup, wanted);
+}
+
+void TabWidget::set_chrome_pinned(bool pinned)
+{
+    m_chrome_is_pinned = pinned;
+    if (m_chrome_reveal)
+        m_chrome_reveal->set_hold(ChromeHold::Pin, pinned && chrome_auto_hides());
 }
 
 void TabWidget::update_tab_chrome_visibility()
