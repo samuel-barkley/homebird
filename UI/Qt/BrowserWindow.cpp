@@ -2207,6 +2207,8 @@ void BrowserWindow::enter_fullscreen()
     // NB: Nothing holds the toolbar and the tabs while the page is full screen, not even the pin.
     if (auto* reveal = m_tabs_container->chrome_reveal())
         reveal->reset();
+    // NB: The address card is over the page, which takes the whole window.
+    toolbar().close_address_card();
     m_tabs_container->set_tab_bar_visible(false);
     update_menu_bar_visibility();
 

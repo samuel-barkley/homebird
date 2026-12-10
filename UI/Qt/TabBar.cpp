@@ -3713,8 +3713,11 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
     update_chrome_style();
 
     connect(m_tab_bar, &QTabBar::currentChanged, this, [this](int index) {
-        // The tab being left keeps its omnibox's editing session for when it is shown again.
-        if (auto* previous_tab = qobject_cast<Tab*>(m_stacked_widget->currentWidget()); previous_tab && m_stacked_widget->indexOf(previous_tab) != index)
+        // The tab being left keeps its omnibox's editing session for when it is shown again. The address card, which has
+        // no place of its own to come back to, closes instead.
+        if (m_toolbar->is_address_card_mode())
+            m_toolbar->close_address_card();
+        else if (auto* previous_tab = qobject_cast<Tab*>(m_stacked_widget->currentWidget()); previous_tab && m_stacked_widget->indexOf(previous_tab) != index)
             previous_tab->park_location_editing();
 
         // Showing a tab shows its waiting permission prompt, which is placed below the tab's location field, so the

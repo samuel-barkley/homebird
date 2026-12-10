@@ -113,6 +113,8 @@ public:
     // Opens the card, so that the field is shown to take the focus.
     void open_address_card();
     bool is_address_card_open() const { return m_address_card_mode && m_address_card_open; }
+    // Closes the card and takes the focus from its field, whose editing ends.
+    void close_address_card();
 
 private:
     virtual bool event(QEvent*) override;

@@ -1610,11 +1610,26 @@ void WindowToolbar::open_address_card()
     update_field_panel();
 }
 
+void WindowToolbar::close_address_card()
+{
+    if (!m_address_card_open)
+        return;
+    m_address_card_open = false;
+    if (m_location_edit && m_location_edit->hasFocus())
+        m_location_edit->clearFocus();
+    update_field_panel();
+}
+
 // The card closes when its field stops being edited, as it loses the focus.
 void WindowToolbar::location_editing_changed()
 {
-    if (m_address_card_mode && m_address_card_open && m_location_edit && !m_location_edit->is_editing_location() && !m_location_edit->has_parked_editing_session())
+    if (m_address_card_mode && m_address_card_open && m_location_edit && !m_location_edit->is_editing_location() && !m_location_edit->has_parked_editing_session()) {
         m_address_card_open = false;
+        // NB: As the window stops being active, the field loses the focus but stays its window's focus widget. Its card is
+        //     gone by the time the window is active again, so the page is to take the focus then.
+        if (m_tab && m_tab->is_loaded() && window()->focusWidget() == m_location_edit)
+            m_tab->view().setFocus(Qt::OtherFocusReason);
+    }
     update_field_panel();
 }
 
@@ -1636,7 +1651,11 @@ void WindowToolbar::update_address_card()
     auto width = max(FIELD_PANEL_MINIMUM_WIDTH, min(ADDRESS_CARD_WIDTH, window.width() - 2 * FIELD_PANEL_WINDOW_MARGIN));
     auto top = window.height() / ADDRESS_CARD_TOP_DIVISOR;
     auto height = min(m_field_panel->sizeHint().height(), max(0, window.height() - top));
-    m_field_panel->setGeometry(QRect((window.width() - width) / 2, top, width, height));
+    auto was_visible = m_field_panel->isVisible();
+    auto geometry = QRect((window.width() - width) / 2, top, width, height);
+    if (was_visible && m_field_panel->geometry() == geometry)
+        return;
+    m_field_panel->setGeometry(geometry);
     m_field_panel->show();
     raise_field_panel();
 }
