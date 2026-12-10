@@ -80,6 +80,8 @@ public:
     // Shows the focus ring of a focused field at once, rather than fading it in, as the focus moves to it from another
     // tab's field, whose ring was showing.
     void show_focus_ring_at_once();
+    // In the address card, the field is taller, with larger text and corners.
+    void set_address_card_style(bool);
 
     // Asks for the site settings of the page whose address is shown.
     Function<void()> on_site_settings_requested;
@@ -172,6 +174,7 @@ private:
     bool m_url_is_hidden { false };
     bool m_shows_host_only { false };
     bool m_is_editing_location { false };
+    bool m_address_card_style { false };
 
     struct ParkedEditingSession {
         int cursor_position { 0 };

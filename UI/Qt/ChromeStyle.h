@@ -26,6 +26,10 @@ class QWidget;
 namespace Ladybird::ChromeStyle {
 
 constexpr inline int LOCATION_EDIT_CORNER_RADIUS = 7;
+// The address field in its card, over the page, is larger than the one in a toolbar.
+constexpr inline int ADDRESS_CARD_CORNER_RADIUS = 14;
+constexpr inline int ADDRESS_CARD_FIELD_HEIGHT = 44;
+constexpr inline int ADDRESS_CARD_FONT_SIZE = 16;
 // One turn of the loading ring.
 constexpr inline int LOADING_RING_PERIOD_MS = 900;
 // Before the site responds, the ring turns more slowly, at half opacity.

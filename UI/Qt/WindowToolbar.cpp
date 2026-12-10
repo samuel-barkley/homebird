@@ -762,6 +762,8 @@ public:
     }
 
     bool is_expanded() const { return m_expanded; }
+    // The corners of the grown panel. It is set before the panel grows.
+    void set_corner_radius(int corner_radius) { m_corner_radius = corner_radius; }
     void set_expanded(bool expanded)
     {
         if (m_expanded == expanded)
@@ -769,7 +771,7 @@ public:
         m_expanded = expanded;
         // The surface casts the shadow of a popover, and the field's focus ring goes around all of it.
         if (expanded)
-            m_shadow = &cast_floating_shadow(*this, ChromeStyle::LOCATION_EDIT_CORNER_RADIUS, FloatingShadowTone::FollowTheme, FloatingShadowKind::FocusedField);
+            m_shadow = &cast_floating_shadow(*this, m_corner_radius, FloatingShadowTone::FollowTheme, FloatingShadowKind::FocusedField);
         else
             delete m_shadow.data();
 #if defined(USE_DIRECTX)
@@ -796,11 +798,11 @@ public:
         if (!internalWinId())
             return;
         if (m_expanded)
-            round_appkit_view_corners(*this, ChromeStyle::LOCATION_EDIT_CORNER_RADIUS, Qt::transparent);
+            round_appkit_view_corners(*this, m_corner_radius, Qt::transparent);
         else
             round_appkit_view_corners(*this, 0, Qt::transparent);
 #elif defined(USE_DIRECTX)
-        m_layer->set_corner_radius(m_expanded ? ChromeStyle::LOCATION_EDIT_CORNER_RADIUS : 0);
+        m_layer->set_corner_radius(m_expanded ? m_corner_radius : 0);
 #endif
     }
 
@@ -829,7 +831,7 @@ private:
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
         painter.setBrush(chrome.field_focused);
-        auto radius = static_cast<qreal>(ChromeStyle::LOCATION_EDIT_CORNER_RADIUS);
+        auto radius = static_cast<qreal>(m_corner_radius);
         painter.drawRoundedRect(QRectF(rect()), radius, radius);
 #endif
         if (m_suggestions_area && m_suggestions_area->isVisibleTo(this))
@@ -837,6 +839,7 @@ private:
     }
 
     bool m_expanded { false };
+    int m_corner_radius { ChromeStyle::LOCATION_EDIT_CORNER_RADIUS };
     bool m_in_sidebar { false };
     QPointer<QWidget> m_shadow;
     QPointer<QWidget> m_suggestions_area;
@@ -1582,7 +1585,10 @@ void WindowToolbar::apply_field_panel_expansion(bool expanded)
 {
     if (expanded == m_field_panel->is_expanded())
         return;
+    m_field_panel->set_corner_radius(m_address_card_mode ? ChromeStyle::ADDRESS_CARD_CORNER_RADIUS : ChromeStyle::LOCATION_EDIT_CORNER_RADIUS);
     m_field_panel->set_expanded(expanded);
+    if (m_location_edit)
+        m_location_edit->set_address_card_style(expanded && m_address_card_mode);
     m_suggestions_area->setVisible(expanded);
     // NB: The grown panel is the field's surface, so the field fills its top row, where it was.
     m_location_edit_layout->setContentsMargins(expanded ? QMargins() : field_margins_at_rest());
@@ -1640,6 +1646,8 @@ void WindowToolbar::update_address_card()
     if (!m_address_card_open || !m_location_edit) {
         m_address_card_open = false;
         apply_field_panel_expansion(false);
+        if (m_location_edit)
+            m_location_edit->set_address_card_style(false);
         m_field_panel->hide();
         return;
     }

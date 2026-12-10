@@ -144,6 +144,12 @@ public:
 
     using QGraphicsEffect::QGraphicsEffect;
 
+    void set_corner_radius(int corner_radius)
+    {
+        m_corner_radius = corner_radius;
+        update();
+    }
+
     void set_opacity(qreal opacity)
     {
         m_opacity = opacity;
@@ -168,7 +174,7 @@ private:
         painter->drawPixmap(offset, source);
 
         auto field_rect = sourceBoundingRect(Qt::LogicalCoordinates);
-        auto radius = static_cast<qreal>(ChromeStyle::LOCATION_EDIT_CORNER_RADIUS);
+        auto radius = static_cast<qreal>(m_corner_radius);
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
@@ -187,6 +193,7 @@ private:
     }
 
     qreal m_opacity { 0 };
+    int m_corner_radius { ChromeStyle::LOCATION_EDIT_CORNER_RADIUS };
 };
 
 static int qstring_offset_for_byte_offset(String const& text, size_t byte_offset)
@@ -1006,6 +1013,20 @@ void LocationEdit::animate_focus_ring()
     m_focus_ring_animation->setStartValue(m_focus_ring_opacity);
     m_focus_ring_animation->setEndValue(focus_ring_opacity_while_editing());
     m_focus_ring_animation->start();
+}
+
+void LocationEdit::set_address_card_style(bool address_card_style)
+{
+    if (m_address_card_style == address_card_style)
+        return;
+    m_address_card_style = address_card_style;
+    setProperty("addressCard", address_card_style);
+    static_cast<FocusRingEffect*>(m_focus_ring_effect)->set_corner_radius(address_card_style ? ChromeStyle::ADDRESS_CARD_CORNER_RADIUS : ChromeStyle::LOCATION_EDIT_CORNER_RADIUS);
+    style()->unpolish(this);
+    style()->polish(this);
+    updateGeometry();
+    update_text_margins();
+    update_trailing_item_positions();
 }
 
 void LocationEdit::show_focus_ring_at_once()

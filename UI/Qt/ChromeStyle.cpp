@@ -654,7 +654,17 @@ QLineEdit#LadybirdLocationEdit QToolButton {{
                not_secure_text, not_secure_background, not_secure_hover, not_secure_pressed, zoom_text, zoom_background, zoom_hover, zoom_pressed, focus, LOCATION_EDIT_CORNER_RADIUS,
                style_sheet_color(chrome.hover), style_sheet_color(panel.pressed))
         + text_selection_style_sheet({ "QLineEdit#LadybirdLocationEdit" }, Theme::address_field_text_selection(palette, QPalette::Active),
-            Theme::address_field_text_selection(palette, QPalette::Inactive));
+            Theme::address_field_text_selection(palette, QPalette::Inactive))
+        // NB: In its card, the field is taller, with larger text and corners.
+        + qformatted(R"(
+QLineEdit#LadybirdLocationEdit[addressCard="true"] {{
+    min-height: {0}px;
+    max-height: {0}px;
+    font-size: {1}px;
+    border-radius: {2}px;
+}}
+)",
+            ADDRESS_CARD_FIELD_HEIGHT, ADDRESS_CARD_FONT_SIZE, ADDRESS_CARD_CORNER_RADIUS);
 }
 
 QString bookmarks_bar_style_sheet(QPalette const& palette, int corner_radius)
