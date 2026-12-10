@@ -249,8 +249,9 @@ focus into the rail, where the arrow keys move between tabs and the focused tab 
 - **4a. Slide only (implemented, checked on Linux X11):** 4.1 layout, the `ChromeReveal` controller
   without a fade, and Option/Alt hold detection with its delay, release, and the safety resets. The rail and toolbar
   are the overlays, shown through the page surface's inset strips. See "Status of 4a" below.
-- **4b. Holds and conflicts:** the holds of 4.4 (address field, menus, drag, pointer over the chrome, the pin), the Alt
-  menu bar of 4.5, prompts and popovers revealing the chrome, page fullscreen, the reveal delay as a config variable.
+- **4b. Holds and conflicts (implemented, checked on Linux X11):** the holds of 4.4 (address field, menus and
+  popovers, drag, pointer over the chrome, the pin), popovers from the chrome revealing it, page fullscreen, the
+  reveal delay as a config variable. See "Status of 4b" below.
 - **4c. Fade:** the spike of 4.3, the `fade_chrome` setting and its settings-page checkbox.
 - **4d. macOS:** traffic lights, native alpha, the `flagsChanged` check. Needs a Mac, so it is not checked here.
 - **4e. Title after Ctrl+Tab and the loose ends from phase 3.**
@@ -292,9 +293,57 @@ focus into the rail, where the arrow keys move between tabs and the focused tab 
   the chrome and clicking a tab while the key is down (an X window manager takes Alt+click to move the window),
   the look while it slides (only the end states were read), several windows, private windows, and page fullscreen.
 - **Known gaps (4b onward):** the toolbar and the rail have no edge line against the page where they meet it (the
-  separators are off in this mode), the chrome hides when the key comes up even with the pointer over it (D2), and
-  menus, popovers, permission prompts and drags don't hold it. The window controls and the drag area go with the
-  toolbar.
+  separators are off in this mode), and (done in 4b) the pointer, menus, popovers, permission prompts and drags
+  holding it. The window controls and the drag area go with the toolbar.
+
+**Status of 4b.**
+
+- **Holds** (`ChromeHold` in `ChromeReveal.h`): `Key`, `Focus`, and now `Pointer`, `Popup`, `Drag`, `Pin`. The chrome is
+  shown while any of them holds.
+  - **Pointer (D2):** when the last other hold goes while the pointer is over the toolbar or the tabs (with 16 px of
+    room), the chrome stays until the pointer has been away for 300 ms. It never reveals the chrome by itself:
+    hovering where the hidden rail is does nothing. The cursor's live position (`QCursor::pos()`) must agree with
+    the last mouse move, and is checked every 100 ms while the pointer is what holds the chrome, so a missed move
+    (during a drag or a menu) cannot leave it stuck.
+  - **Popup:** any menu or popover that belongs to the window. A menu opened while the chrome is hidden, such as
+    the page's context menu, does not reveal it. A popover that hangs from the toolbar or the tabs does: `move_popover_below()`
+    and `move_popover_above()` show the chrome at once (no slide) before placing it, so that it is placed by where
+    the toolbar is. This covers permission prompts that no one asked for.
+  - **Drag:** set and cleared where `s_active_tab_drag_source` is, for all three ways of dragging a tab.
+  - **Pin (D4):** the old sidebar shortcut (Ctrl+Shift+S, Ctrl+Option+S on macOS) is "Keep Toolbar and Tabs
+    Shown", a checkable per-window item in the View menu. While pinned, Alt does nothing and the page still does not
+    resize (the chrome covers its edges).
+- **Page fullscreen:** resets every hold, the pin included. Leaving it restores the pin.
+- **Reveal delay:** `ui.chrome.reveal_delay_ms` (`ConfigVariableID::ChromeRevealDelay`), 130 by default, 0 shows
+  at once. It is read at each press, so it applies to the next one. It is listed with the other config variables
+  on the settings page.
+- **A bug that this found, in 4a:** the reveal animation could end up recorded as hidden while the chrome was fully
+  shown, so that nothing hid it again. Placing the chrome as it moves can move the keyboard focus out of it, which
+  changed the holds and turned the animation around from inside its own last update. `ChromeReveal` now defers
+  that change to right after, and sets its state by where the chrome is when an animation ends.
+- **Checked** on a virtual X display (Xvfb with xfwm4, not the Wayland session), by reading pixels of the window:
+  - the key released over the rail or the toolbar keeps the chrome, and it hides about a second after the pointer
+    goes to the page; released over the page it hides; hovering the hidden rail edge does nothing; Alt+E shows
+    nothing;
+  - Ctrl+L, then Escape twice; Ctrl+D shows the bookmark popover with the chrome, which holds while the pointer is
+    away and hides when the popover closes; an unprompted notification request (from a page on a new origin) shows the
+    chrome with the prompt under the address field, and answering hides it; the page's context menu does not
+    reveal it;
+  - the pin shows the chrome, Alt does nothing, a click on the page keeps it, unpinning with the pointer on the
+    page hides it; with the page full screen nothing is shown, and leaving it brings the pinned chrome back;
+  - a tab dragged in the rail, pinned or not, and then the pointer to the page: hides;
+  - two Ctrl+T, Escape and a click on the page, three times (the case that found the animation bug); 8 quick
+    Alt presses and 6 quick Ctrl+L/Escape pairs end hidden;
+  - reveal delay 1000 ms: nothing at 600 ms, shown at 1.5 s; 0 ms: shown at 120 ms and Alt+E still shows nothing.
+    (This was set by editing `Settings.json` and restarting; a change while running was not checked.)
+  - `TestLibWebView` passes.
+- **Not checked yet:** the Wayland session, macOS and Windows; the look of the slide; the settings page entry for
+  the delay (only that the setting is read); menus from the toolbar buttons other than the bookmark popover (the
+  Ladybird menu, downloads, site settings, the tab context menu) — they use the same popup path but were not each
+  opened; find in page (it lies over the page and is not held); several windows and private windows; a drag of a
+  tab out into a window of its own; keyboard-only use of a menu opened from the revealed chrome.
+- **Known gaps (4c onward):** no edge line between the chrome and the page where they meet; the Alt menu bar of
+  4.5 is still turned off in this mode and nothing else reaches the app menu except the Ladybird button.
 
 #### 4.1 Layout: the page takes the whole window
 
