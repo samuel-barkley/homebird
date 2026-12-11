@@ -99,77 +99,65 @@ jobs:
             !Build/packages/homebird-debuginfo-*.rpm
           if-no-files-found: error
 
+  # Runs on the Mac mini at home, registered as a self-hosted runner with the label homebird-mac only, so that no other
+  # workflow can pick it. It keeps the compiler and vcpkg caches between releases in ~/homebird-runner.
   macOS:
     name: macOS, arm64
     needs: Version
-    # Xcode 27, which the build needs, comes only with this image.
-    runs-on: xcode-27
-    timeout-minutes: 360
+    runs-on: [homebird-mac]
+    timeout-minutes: 480
+
+    env:
+      CCACHE_MAXSIZE: 8G
+      CCACHE_COMPILERCHECK: '%compiler% -v'
 
     steps:
-      - name: Set the deadline for compiling
-        run: echo "BUILD_DEADLINE=$(( $(date +%s) + 320 * 60 ))" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@v7.0.1
+        with:
+          clean: true
 
       - name: Set up the environment
-        uses: ./.github/actions/setup
-        with:
-          os: 'macOS'
-          arch: 'arm64'
-          toolchain: 'Clang'
-          build_preset: 'Distribution'
-
-      - name: Restore the caches
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: |
-            .ccache
-            Build/caches/vcpkg-binary-cache
-          key: homebird-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            homebird-macos-arm64-${{ github.run_id }}-
-            homebird-macos-arm64-
+        run: |
+          cache_root="${HOME}/homebird-runner"
+          mkdir -p "${cache_root}"
+          {
+            echo "LADYBIRD_SOURCE_DIR=${GITHUB_WORKSPACE}"
+            echo "CCACHE_DIR=${cache_root}/ccache"
+            echo "CACHE_DIR=${cache_root}/caches"
+            echo "CC=$(xcrun --find clang)"
+            echo "CXX=$(xcrun --find clang++)"
+          } >> "$GITHUB_ENV"
+          echo /opt/homebrew/bin >> "$GITHUB_PATH"
+          echo "${HOME}/.cargo/bin" >> "$GITHUB_PATH"
+          python_bin=$(/opt/homebrew/bin/python3 Meta/Utils/python_environment.py --print-bin)
+          echo "${python_bin}" >> "$GITHUB_PATH"
+          echo "PYTHON=${python_bin}/python3" >> "$GITHUB_ENV"
+          xcodebuild -version
+          df -h "${cache_root}"
 
       # Update checks and Sparkle would look for Ladybird's releases and offer to replace Homebird with Ladybird.
       - name: Configure
         env:
           VERSION: ${{ needs.Version.outputs.version }}
         run: |
+          rustup toolchain install
+          rm -rf Build Install
           cmake --preset Distribution -B Build \
             -DLADYBIRD_BASELINE_CPU_TARGET=ON \
             -DLADYBIRD_ENABLE_UPDATE_CHECK=OFF \
             -DBUILD_TESTING=OFF \
-            "-DPython3_EXECUTABLE=${pythonLocation}/bin/python" \
-            "-DCMAKE_C_COMPILER=$(xcrun --find clang)" \
-            "-DCMAKE_CXX_COMPILER=$(xcrun --find clang++)" \
+            "-DLADYBIRD_CACHE_DIR=${CACHE_DIR}" \
+            "-DPython3_EXECUTABLE=${PYTHON}" \
+            "-DCMAKE_C_COMPILER=${CC}" \
+            "-DCMAKE_CXX_COMPILER=${CXX}" \
             "-DLADYBIRD_VERSION=${VERSION}"
 
+      # The Mac mini has 16 GB of memory, which a job per core can run out of on the largest files.
       - name: Build
-        env:
-          CCACHE_MAXSIZE: 3G
-          CCACHE_COMPILERCHECK: '%compiler% -v'
         run: |
           ccache --zero-stats || true
-          build_seconds=$(( BUILD_DEADLINE - $(date +%s) ))
-          (( build_seconds < 60 )) && build_seconds=60
-          echo "Compiling for at most $(( build_seconds / 60 )) minutes."
-          status=0
-          gtimeout --signal=INT "${build_seconds}" cmake --build Build || status=$?
+          cmake --build Build --parallel 8
           ccache --show-stats || true
-          if (( status == 124 )); then
-            echo "::error::The build ran out of time. Re-run the failed job: it resumes from the saved compiler cache."
-          fi
-          exit "${status}"
-
-      - name: Save the caches
-        if: ${{ !cancelled() }}
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: |
-            .ccache
-            Build/caches/vcpkg-binary-cache
-          key: homebird-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Install
         run: cmake --install Build --strip --prefix Install --component ladybird_Runtime
