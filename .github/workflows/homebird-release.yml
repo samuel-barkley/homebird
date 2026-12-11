@@ -145,6 +145,7 @@ jobs:
         run: |
           rustup toolchain install
           rm -rf Build Install
+          ./Meta/ladybird.py vcpkg --preset Distribution
           cmake --preset Distribution -B Build \
             -DLADYBIRD_BASELINE_CPU_TARGET=ON \
             -DLADYBIRD_ENABLE_UPDATE_CHECK=OFF \
