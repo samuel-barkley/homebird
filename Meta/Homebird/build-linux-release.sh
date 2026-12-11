@@ -28,9 +28,10 @@ export CCACHE_DIR="${source_dir}/.ccache"
 export CCACHE_MAXSIZE=3G
 export CCACHE_COMPILERCHECK="%compiler% -v"
 
-git config --global --add safe.directory '*'
-
 ./Meta/Docker/ci/install-build-dependencies.sh
+
+# The source tree belongs to the runner's user, not to root.
+git config --global --add safe.directory '*'
 
 # shellcheck source=/dev/null
 . /etc/os-release
