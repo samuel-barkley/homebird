@@ -159,6 +159,8 @@ private:
     void release_address_card_popover();
     void begin_address_card_fade();
     void end_address_card_fade();
+    void register_address_card_surface();
+    void unregister_address_card_surface();
     void apply_field_panel_expansion(bool);
     void location_editing_changed();
     void raise_field_panel();

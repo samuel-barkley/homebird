@@ -1716,6 +1716,7 @@ void WindowToolbar::update_address_card()
     if (!m_field_panel->isVisible()) {
         m_address_card_progress = m_address_card_opens_at_once ? 1 : 0;
         place_address_card();
+        register_address_card_surface();
         m_field_panel->show();
         raise_field_panel();
         if (!m_address_card_opens_at_once)
@@ -1778,6 +1779,7 @@ void WindowToolbar::hide_address_card_now()
     if (m_address_card_animation)
         m_address_card_animation->stop();
     end_address_card_fade();
+    unregister_address_card_surface();
     apply_field_panel_expansion(false);
     if (m_location_edit)
         m_location_edit->set_address_card_style(false);
@@ -1792,8 +1794,7 @@ void WindowToolbar::begin_address_card_fade()
         return;
     m_address_card_is_fading = true;
     m_field_panel->setGraphicsEffect(new QGraphicsOpacityEffect(m_field_panel));
-    m_address_card_fade_tab = m_tab;
-    m_tab->view().add_floating_surface(*m_field_panel);
+    register_address_card_surface();
     place_address_card();
 }
 
@@ -1802,6 +1803,21 @@ void WindowToolbar::end_address_card_fade()
     if (!exchange(m_address_card_is_fading, false))
         return;
     m_field_panel->setGraphicsEffect(nullptr);
+}
+
+// NB: The page is presented by a native surface that would cover the card, unless the card is a floating surface, for
+//     which the page steps aside and Qt paints it. So the card is one for as long as it is shown, not only as it fades.
+void WindowToolbar::register_address_card_surface()
+{
+    if (!m_tab || !m_tab->is_loaded() || m_address_card_fade_tab == m_tab)
+        return;
+    unregister_address_card_surface();
+    m_address_card_fade_tab = m_tab;
+    m_tab->view().add_floating_surface(*m_field_panel);
+}
+
+void WindowToolbar::unregister_address_card_surface()
+{
     if (m_address_card_fade_tab)
         m_address_card_fade_tab->view().remove_floating_surface(*m_field_panel);
     m_address_card_fade_tab = nullptr;
