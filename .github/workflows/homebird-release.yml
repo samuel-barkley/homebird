@@ -1,0 +1,247 @@
+# Builds Homebird for Fedora and macOS when a version tag is pushed, and publishes the packages as a GitHub release.
+#
+# Push a tag such as v2026.12.0 to release version 2026.12.0. A tag with a suffix, such as v2026.12.0-rc1, makes a
+# prerelease of the same version.
+#
+# The builds run on GitHub's free runners, which have few cores. A build that would outlast the job stops early and
+# saves its compiler cache; re-running the failed job then carries on from there.
+
+name: Homebird Release
+
+run-name: Homebird release ${{ github.ref_name }}
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  Version:
+    name: Version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: Read the version from the tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "${TAG}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Tag ${TAG} is not like v2026.12.0 or v2026.12.0-rc1"
+            exit 1
+          fi
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          if [ -n "${BASH_REMATCH[2]}" ]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  Fedora:
+    name: Fedora 44, x86_64
+    needs: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Set the deadline for compiling
+        run: echo "BUILD_DEADLINE=$(( $(date +%s) + 320 * 60 ))" >> "$GITHUB_ENV"
+
+      # The build doesn't fit on the runner's disk next to everything that comes preinstalled on it.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache \
+            /usr/local/share/powershell /usr/share/swift /usr/local/share/chromium /usr/local/lib/node_modules
+          sudo docker image prune --all --force
+          df -h /
+
+      - uses: actions/checkout@v7.0.1
+
+      - name: Restore the caches
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            .ccache
+            Build/caches/vcpkg-binary-cache
+          key: homebird-fedora44-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            homebird-fedora44-x86_64-${{ github.run_id }}-
+            homebird-fedora44-x86_64-
+
+      # Built in a container of the release that the package is for, so that it links against that release's libraries.
+      - name: Build and package
+        env:
+          VERSION: ${{ needs.Version.outputs.version }}
+        run: |
+          status=0
+          docker run --rm --ulimit core=0 -v "${PWD}:/src" -w /src docker.io/library/fedora:44 \
+            bash Meta/Homebird/build-linux-release.sh "${VERSION}" RPM "${BUILD_DEADLINE}" || status=$?
+          sudo chown -R "$(id -u):$(id -g)" .
+          df -h /
+          exit "${status}"
+
+      - name: Save the caches
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            .ccache
+            Build/caches/vcpkg-binary-cache
+          key: homebird-fedora44-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Upload the RPM package
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: fedora44-x86_64
+          path: |
+            Build/packages/homebird-*.rpm
+            !Build/packages/homebird-debuginfo-*.rpm
+          if-no-files-found: error
+
+  macOS:
+    name: macOS, arm64
+    needs: Version
+    runs-on: macos-26
+    timeout-minutes: 360
+
+    steps:
+      - name: Set the deadline for compiling
+        run: echo "BUILD_DEADLINE=$(( $(date +%s) + 320 * 60 ))" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v7.0.1
+
+      - name: Set up the environment
+        uses: ./.github/actions/setup
+        with:
+          os: 'macOS'
+          arch: 'arm64'
+          toolchain: 'Clang'
+          build_preset: 'Distribution'
+
+      - name: Restore the caches
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            .ccache
+            Build/caches/vcpkg-binary-cache
+          key: homebird-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            homebird-macos-arm64-${{ github.run_id }}-
+            homebird-macos-arm64-
+
+      # Update checks and Sparkle would look for Ladybird's releases and offer to replace Homebird with Ladybird.
+      - name: Configure
+        env:
+          VERSION: ${{ needs.Version.outputs.version }}
+        run: |
+          cmake --preset Distribution -B Build \
+            -DLADYBIRD_BASELINE_CPU_TARGET=ON \
+            -DLADYBIRD_ENABLE_UPDATE_CHECK=OFF \
+            -DBUILD_TESTING=OFF \
+            "-DPython3_EXECUTABLE=${pythonLocation}/bin/python" \
+            "-DCMAKE_C_COMPILER=$(xcrun --find clang)" \
+            "-DCMAKE_CXX_COMPILER=$(xcrun --find clang++)" \
+            "-DLADYBIRD_VERSION=${VERSION}"
+
+      - name: Build
+        env:
+          CCACHE_MAXSIZE: 3G
+          CCACHE_COMPILERCHECK: '%compiler% -v'
+        run: |
+          ccache --zero-stats || true
+          build_seconds=$(( BUILD_DEADLINE - $(date +%s) ))
+          (( build_seconds < 60 )) && build_seconds=60
+          echo "Compiling for at most $(( build_seconds / 60 )) minutes."
+          status=0
+          gtimeout --signal=INT "${build_seconds}" cmake --build Build || status=$?
+          ccache --show-stats || true
+          if (( status == 124 )); then
+            echo "::error::The build ran out of time. Re-run the failed job: it resumes from the saved compiler cache."
+          fi
+          exit "${status}"
+
+      - name: Save the caches
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            .ccache
+            Build/caches/vcpkg-binary-cache
+          key: homebird-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Install
+        run: cmake --install Build --strip --prefix Install --component ladybird_Runtime
+
+      - name: Package
+        run: ./Meta/Homebird/package-macos.sh Install "${{ needs.Version.outputs.version }}" Build/packages
+
+      - name: Upload the disk image
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: macos-arm64
+          path: Build/packages/homebird-*.dmg
+          if-no-files-found: error
+
+  Release:
+    name: Publish the release
+    needs: [Version, Fedora, macOS]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download the packages
+        uses: actions/download-artifact@v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksum the packages
+        working-directory: dist
+        run: |
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.Version.outputs.version }}
+          PRERELEASE: ${{ needs.Version.outputs.prerelease }}
+        run: |
+          cat > notes.md <<'NOTES'
+          ## Install
+
+          **Fedora 44** (x86_64):
+
+          ```sh
+          sudo dnf install ./homebird-*.fc44.x86_64.rpm
+          ```
+
+          It installs into `/opt/homebird`, adds the `homebird` command and a desktop entry, and can be installed
+          next to Ladybird.
+
+          **macOS** (Apple Silicon): open the `.dmg` and drag Homebird to Applications. The app is not notarized, so
+          the first launch is blocked: open System Settings > Privacy & Security and click *Open Anyway*, or run
+          `xattr -dr com.apple.quarantine /Applications/Homebird.app`.
+
+          Verify downloads against `SHA256SUMS`.
+
+          NOTES
+          flags=()
+          if [ "${PRERELEASE}" = true ]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "${TAG}" dist/* --verify-tag --title "Homebird ${VERSION}" \
+            --notes-file notes.md --generate-notes "${flags[@]}"
