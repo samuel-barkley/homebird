@@ -531,6 +531,7 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     });
 
     connect(this, &QLineEdit::textEdited, this, [this] {
+        m_has_user_typed_this_session = true;
         if (m_url_is_hidden)
             m_has_user_edited_hidden_url = true;
 
@@ -953,6 +954,10 @@ void LocationEdit::focusOutEvent(QFocusEvent* event)
 
     if (m_parked_editing_session.has_value())
         return;
+
+    // NB: The text the user typed belongs to the editing session that ends here (a popup's borrowed focus is handled below).
+    if (event->reason() != Qt::PopupFocusReason)
+        m_has_user_typed_this_session = false;
 
     // A popup (for example the context menu) borrows focus without ending the editing session; late
     // suggestion deliveries must not rewrite the text or raise the suggestion popup while it is open.
@@ -1585,14 +1590,25 @@ void LocationEdit::set_url(Optional<URL::URL> url)
 {
     m_url = AK::move(url);
 
+    // NB: A page that loads or redirects while the user types must not replace the text, nor restart the suggestions.
+    if (m_has_user_typed_this_session && (hasFocus() || m_parked_editing_session.has_value())) {
+        update_location_icon();
+        return;
+    }
+
     if (m_url_is_hidden) {
         if (!m_has_user_edited_hidden_url)
             set_text_and_restart_editing({});
     } else if (m_url.has_value()) {
         // NB: A parked editing session still owns the omnibox, so it gets the text a focused omnibox would.
         auto is_editing = hasFocus() || m_parked_editing_session.has_value();
+        // NB: A field that is opened with its whole URL selected (Ctrl+L) keeps that selection as the URL changes under it.
+        auto had_whole_text_selected = is_editing && !text().isEmpty() && selectedText() == text();
         set_text_and_restart_editing(is_editing ? serialized_url() : display_url());
-        setCursorPosition(0);
+        if (had_whole_text_selected)
+            selectAll();
+        else
+            setCursorPosition(0);
     }
 
     update_location_icon();
