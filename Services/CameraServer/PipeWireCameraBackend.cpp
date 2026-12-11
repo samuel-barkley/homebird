@@ -11,6 +11,7 @@
 #include <CameraServer/CameraBackend.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Timer.h>
+#include <LibWebCommon/Branding.h>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wold-style-cast"
@@ -264,7 +265,7 @@ public:
             // The camera that was chosen and none other, even when it went away before the stream reached it.
             "node.dont-fallback", "true",
             nullptr);
-        m_stream = pw_stream_new(core, "Ladybird camera", properties);
+        m_stream = pw_stream_new(core, PRODUCT_NAME " camera", properties);
         if (!m_stream)
             return Error::from_errno(errno);
 

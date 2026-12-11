@@ -12,6 +12,7 @@
 #include <LibCore/GeolocationProvider.h>
 #include <LibCore/Promise.h>
 #include <LibURL/Parser.h>
+#include <LibWebCommon/Branding.h>
 #include <LibWebCommon/HTML/AutoplayPolicy.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/AuthenticatorManager.h>
@@ -404,8 +405,8 @@ void SettingsUI::make_default_browser(JsonValue const&)
         }
 
         auto failure = result.system_message.has_value()
-            ? MUST(String::formatted("Could not make Ladybird the default browser. The system reported: {}", *result.system_message))
-            : "Could not make Ladybird the default browser. Choose it in your system settings instead."_string;
+            ? MUST(String::formatted("Could not make " PRODUCT_NAME " the default browser. The system reported: {}", *result.system_message))
+            : "Could not make " PRODUCT_NAME " the default browser. Choose it in your system settings instead."_string;
         self->async_send_message("defaultBrowserResult"sv, move(failure));
     });
 }
