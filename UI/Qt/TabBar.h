@@ -65,6 +65,7 @@ class LadybirdButton;
 class TabBarButton;
 class TabCaptureIndicator;
 class TabWidget;
+class CaptureBadge;
 class TabTitlePopout;
 class WindowControlsReveal;
 
@@ -410,6 +411,8 @@ public:
     // A popover that hangs from the widget is about to be placed. If the widget is in the toolbar or the tabs, they
     // show at once, so that it is placed by where they are.
     void reveal_chrome_for_popover_anchor(QWidget& anchor);
+    // While the chrome is hidden, a badge in the corner shows what the window's pages are capturing.
+    void update_capture_badge();
     // Keeps the toolbar and the tabs shown while a menu or a popover from them is open.
     void update_chrome_popup_hold();
     void set_chrome_pinned(bool);
@@ -532,6 +535,7 @@ private:
     QWidget* m_window_controls { nullptr };
     WindowControlsReveal* m_window_controls_reveal { nullptr };
     TabTitlePopout* m_tab_title_popout { nullptr };
+    CaptureBadge* m_capture_badge { nullptr };
     ChromeReveal* m_chrome_reveal { nullptr };
     bool m_chrome_is_pinned { false };
     // The toolbar and the tabs are fading, which they do while they slide, if the user wants it.

@@ -666,6 +666,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
             break;
         case WebView::TabIndicator::UsingLocation:
             m_location_edit->set_location_in_use(visible);
+            emit capture_in_use_changed();
             break;
         case WebView::TabIndicator::UsingMicrophone:
             m_location_edit->set_microphone_in_use(visible);

@@ -1099,6 +1099,7 @@ void BrowserWindow::initialize_tab(Tab* tab, Optional<SessionStore::ReopenedTab>
     QObject::connect(tab, &Tab::audio_state_changed, this, &BrowserWindow::tab_audio_state_changed);
     QObject::connect(tab, &Tab::capture_in_use_changed, this, [this] {
         m_tabs_container->tab_bar()->update_capture_indicators();
+        m_tabs_container->update_capture_badge();
     });
     QObject::connect(tab, &Tab::loading_changed, this, [this] {
         m_tabs_container->tab_bar()->update_loading_ring_animation();

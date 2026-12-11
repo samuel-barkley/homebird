@@ -18,6 +18,7 @@
 #include <UI/Qt/Application.h>
 #include <UI/Qt/Bookmarks.h>
 #include <UI/Qt/BrowserWindow.h>
+#include <UI/Qt/CaptureBadge.h>
 #include <UI/Qt/ChromeLayout.h>
 #include <UI/Qt/ChromeReveal.h>
 #include <UI/Qt/ChromeStyle.h>
@@ -3600,6 +3601,7 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
         update_chrome_focus_hold();
     });
     m_tab_title_popout = new TabTitlePopout(*this);
+    m_capture_badge = new CaptureBadge(*this);
     m_tab_title_popout->on_page_uncovered = [this] {
         if (auto* current = m_stacked_widget ? static_cast<Tab*>(m_stacked_widget->currentWidget()) : nullptr)
             current->view().present_current_frame_again();
@@ -3896,6 +3898,7 @@ Tab* TabWidget::take_tab(int index)
     m_tab_bar->set_tab_close_button(index, nullptr);
     m_tab_bar->set_tab_audio_button(index, nullptr);
     m_tab_bar->removeTab(index);
+    update_capture_badge();
 
     if (m_tab_bar->count() > 0 && m_tab_bar->currentIndex() >= 0)
         m_stacked_widget->setCurrentIndex(m_tab_bar->currentIndex());
@@ -4650,6 +4653,7 @@ void TabWidget::resizeEvent(QResizeEvent* event)
     update_tab_layout();
     slide_page_with_toggling_sidebar();
     place_auto_hiding_chrome();
+    update_capture_badge();
 }
 
 // The stacked layout sizes only the current page, so the tabs behind it keep stale geometry: Qt's default 100x30 for
@@ -5891,11 +5895,44 @@ void TabWidget::place_auto_hiding_chrome()
     m_toolbar->setGeometry(0, toolbar_y, max(width(), m_toolbar->minimumSizeHint().width()), toolbar_height);
     m_toolbar->raise();
 
+    update_capture_badge();
     update_vertical_tabs_overlay_geometry();
     update_vertical_tabs_content_separator();
     update_vertical_tabs_content_overlay();
     update_tab_title_popout();
     update_chrome_fade();
+}
+
+// The tabs and the address field say what a page is capturing, as long as they are shown. Without them, the badge does.
+void TabWidget::update_capture_badge()
+{
+    if (!m_capture_badge)
+        return;
+
+    auto location = false;
+    auto microphone = false;
+    auto camera = false;
+    for (auto i = 0; i < m_stacked_widget->count(); ++i) {
+        auto* tab = as_if<Tab>(m_stacked_widget->widget(i));
+        if (!tab || !tab->is_loaded())
+            continue;
+        location |= tab->view().tab_indicator_visible(WebView::TabIndicator::UsingLocation);
+        microphone |= tab->view().tab_indicator_visible(WebView::TabIndicator::UsingMicrophone);
+        camera |= tab->view().tab_indicator_visible(WebView::TabIndicator::UsingCamera);
+    }
+    m_capture_badge->set_in_use(location, microphone, camera);
+
+    auto chrome_is_hidden = chrome_auto_hides() && m_chrome_reveal && m_chrome_reveal->progress() <= 0 && m_tab_bar_visible;
+    auto visible = m_capture_badge->is_in_use() && chrome_is_hidden;
+    if (visible) {
+        m_capture_badge->place();
+        if (!m_capture_badge->isVisible()) {
+            m_capture_badge->show();
+            m_capture_badge->raise();
+        }
+    } else if (m_capture_badge->isVisible()) {
+        m_capture_badge->hide();
+    }
 }
 
 // What fades: the toolbar, the tabs, and the panel that the address field sits in.
@@ -6053,6 +6090,7 @@ void TabWidget::update_tab_chrome_visibility()
     auto show_top_row = m_tab_bar_visible && is_horizontal;
     m_tab_bar_row->setVisible(show_top_row);
     m_toolbar->setVisible(m_tab_bar_visible);
+    update_capture_badge();
     m_toolbar_placeholder->setVisible(m_tab_bar_visible && m_toolbar_follows_page_column);
     m_vertical_tab_bar_column->setVisible(m_tab_bar_visible && !is_horizontal);
     place_sidebar_toggle_in_corner();
