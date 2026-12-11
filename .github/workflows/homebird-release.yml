@@ -118,6 +118,7 @@ jobs:
 
       - name: Set up the environment
         run: |
+          rm -rf Build Install
           cache_root="${HOME}/homebird-runner"
           mkdir -p "${cache_root}"
           {
@@ -144,7 +145,6 @@ jobs:
           VERSION: ${{ needs.Version.outputs.version }}
         run: |
           rustup toolchain install
-          rm -rf Build Install
           ./Meta/ladybird.py vcpkg --preset Distribution
           cmake --preset Distribution -B Build \
             -DLADYBIRD_BASELINE_CPU_TARGET=ON \
