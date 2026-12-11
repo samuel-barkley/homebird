@@ -116,11 +116,6 @@ jobs:
         with:
           clean: true
 
-      # Homebrew's Python on this Mac needs a newer system libexpat than macOS 26.2 has, which breaks pip.
-      - uses: actions/setup-python@v7.1.0
-        with:
-          python-version: '3.12'
-
       - name: Set up the environment
         run: |
           cache_root="${HOME}/homebird-runner"
@@ -134,7 +129,10 @@ jobs:
           } >> "$GITHUB_ENV"
           echo /opt/homebrew/bin >> "$GITHUB_PATH"
           echo "${HOME}/.cargo/bin" >> "$GITHUB_PATH"
-          python_bin=$(python3 Meta/Utils/python_environment.py --print-bin)
+          # Homebrew's Python needs a newer system libexpat than macOS 26.2 has, which breaks pip, and actions/setup-python
+          # installs with sudo. uv's standalone Python brings its own libraries.
+          /opt/homebrew/bin/uv python install 3.12
+          python_bin=$("$(/opt/homebrew/bin/uv python find 3.12)" Meta/Utils/python_environment.py --print-bin)
           echo "${python_bin}" >> "$GITHUB_PATH"
           echo "PYTHON=${python_bin}/python3" >> "$GITHUB_ENV"
           xcodebuild -version
