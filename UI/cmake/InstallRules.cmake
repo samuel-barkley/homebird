@@ -393,9 +393,9 @@ if (LINUX)
         file(WRITE "${system_integration_dir}/${file}" "${contents}")
     endforeach()
     file(MAKE_DIRECTORY "${system_integration_dir}/bin")
-    file(CREATE_LINK "${packaged_ladybird}" "${system_integration_dir}/bin/ladybird" SYMBOLIC)
+    file(CREATE_LINK "${packaged_ladybird}" "${system_integration_dir}/bin/homebird" SYMBOLIC)
 
-    install(FILES "${system_integration_dir}/bin/ladybird"
+    install(FILES "${system_integration_dir}/bin/homebird"
         DESTINATION /usr/bin
         COMPONENT ladybird_SystemIntegration
         EXCLUDE_FROM_ALL

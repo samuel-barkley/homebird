@@ -64,8 +64,8 @@ endif()
 # The stage of development that releases are in, if any, such as Alpha or Beta.
 set(LADYBIRD_RELEASE_STAGE "Alpha")
 
-# Like other browsers, our Linux packages keep Ladybird in a directory of its own.
-set(LADYBIRD_PACKAGE_INSTALL_PREFIX "/opt/ladybird")
+# Like other browsers, our Linux packages keep Homebird in a directory of its own.
+set(LADYBIRD_PACKAGE_INSTALL_PREFIX "/opt/homebird")
 
 option(ENABLE_ADDRESS_SANITIZER "Enable address sanitizer testing in gcc/clang" OFF)
 option(ENABLE_MEMORY_SANITIZER "Enable memory sanitizer testing in gcc/clang" OFF)
