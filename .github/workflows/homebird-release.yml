@@ -102,7 +102,8 @@ jobs:
   macOS:
     name: macOS, arm64
     needs: Version
-    runs-on: macos-26
+    # Xcode 27, which the build needs, comes only with this image.
+    runs-on: xcode-27
     timeout-minutes: 360
 
     steps:
