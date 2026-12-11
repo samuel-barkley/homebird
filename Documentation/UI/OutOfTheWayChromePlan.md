@@ -555,3 +555,7 @@ There are no automated tests for Qt chrome in `Tests/`, so most checks are manua
 ### Open
 
 None.
+
+## Follow-up: Spotlight-style address bar
+
+With the chrome hiding itself, the address field no longer sits in the toolbar. It opens as a card over the page. See `SpotlightAddressBarPlan.md`.

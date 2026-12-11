@@ -1,6 +1,6 @@
 # Plan: Spotlight-style address bar for Homebird
 
-Status: **draft**, nothing built. Builds on `OutOfTheWayChromePlan.md` (section 2 has the code map).
+Status: **implemented, committed, checked on Linux X11 only** (see "Status" below). Builds on `OutOfTheWayChromePlan.md` (section 2 has the code map).
 
 ## 1. Goal
 
@@ -90,3 +90,32 @@ Linux (Wayland and X11 via Xvfb) and macOS if available: open with each key, typ
 ## 9. Open
 
 None.
+
+## 10. Status
+
+Built in eight commits after the plan. What was checked, on a private Xvfb display with xfwm4 and the `xcb` platform (not Wayland, not macOS, not Windows). Key and click input was sent with XTEST, and the results were read from screenshots.
+
+| Slice | State |
+|---|---|
+| 1. Placement, toolbar field gone | Done. The card is at most 640 px wide, centered, with its top edge at 1/3 of the window height. Checked at 1200x900 and 500x300, and after a resize while open. |
+| 2. No chrome reveal | Done. Ctrl+L, Ctrl+T and F6 open the card with the toolbar and rail staying hidden. Holding Alt still shows them. |
+| 3. Open and close | Done. Esc, Enter, a click outside, a tab switch and the window losing focus close the card, and the page gets the focus. Page full screen closes it, in code only. |
+| 4. Look | Done. The field is 44 px tall with 16 px text and 14 px corners. |
+| 5. Motion | Done. It rises 6 px and fades in over 160 ms, and fades out over 80 ms. Rapid open and close, and open then new tab, ended in the right state. The fade needs the fade-chrome setting, and reduced motion skips it. Only the fade was seen, in frame samples. |
+| 6. Popovers | Done. Ctrl+D opens the card with the popover hanging from it, and Esc closes both. The site settings, zoom, translate and permission popovers use the same code and were not run. |
+| 7. Capture badge | Written, builds and starts. **Not seen in use**: the test display has no camera, microphone or location source, and no prompt came up. |
+| 8. Docs | This section. |
+
+### Where it differs from the plan
+
+- **No new setting.** The card is on exactly when `chrome_auto_hides()` is: the existing "chrome auto-hide" setting (`chromeAutoHide`, default on) in the tab settings, and only for the Vulkan window build with the collapsed rail. With it off, the field stays in the toolbar as before. A second toggle would only duplicate it.
+- **No new menu entry.** File > Open Location… already exists, and opens the card too, as it calls the same path as Ctrl+L.
+- **A click outside is not swallowed.** The click that closes the card also reaches the page, so a click on a link closes the card and follows the link. Slice 3 planned to swallow it.
+- **Closing does not park the editing session.** A card that is closed by a tab switch does not come back with what was typed, as the field in the toolbar does.
+- **The badge is square.** It is a native child, which is opaque, so it has no rounded corners. It shows in the top right corner while the chrome is hidden and any tab of the window uses the camera, the microphone or the location. The tab bar's own camera and microphone chips stay as they are.
+
+### Known gaps
+
+- After Alt-Tab away from the window and back, no card is shown, as intended, but typed text is lost.
+- Wayland and macOS were not run. On Wayland the card is a child widget of the window, so stacking over the page's subsurface is the thing to check first.
+- The badge, and the site settings, zoom, translate and permission popovers from the card, still need a run with a real camera or location.
