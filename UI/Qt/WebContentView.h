@@ -278,8 +278,10 @@ private:
 
     Array<QWidget*, 4> overlays() const;
     bool is_page_covered_by_overlay() const;
+#ifdef LADYBIRD_QT_USE_VULKAN_WINDOW
     // The bookmarks bar and the toolbar can both cover the top of the page.
     int top_overlay_height() const { return max(m_bookmarks_bar_overlay_height, m_chrome_overlay_top); }
+#endif
     bool has_floating_surface_over_page() const;
 
 #if !defined(Q_OS_WIN)
