@@ -108,7 +108,7 @@ Built in eight commits after the plan. What was checked, on a private Xvfb displ
 
 ### Where it differs from the plan
 
-- **No new setting.** The card is on exactly when `chrome_auto_hides()` is: the existing "chrome auto-hide" setting (`chromeAutoHide`, default on) in the tab settings, and only for the Vulkan window build with the collapsed rail. With it off, the field stays in the toolbar as before. A second toggle would only duplicate it.
+- **No new setting.** The card is on exactly when `chrome_auto_hides()` is: the existing "chrome auto-hide" setting (`chromeAutoHide`, default on) in the tab settings, and only for the Vulkan window build (and, since the macOS work, the macOS build) with the collapsed rail. With it off, the field stays in the toolbar as before. A second toggle would only duplicate it.
 - **No new menu entry.** File > Open Location… already exists, and opens the card too, as it calls the same path as Ctrl+L.
 - **A click outside is not swallowed.** The click that closes the card also reaches the page, so a click on a link closes the card and follows the link. Slice 3 planned to swallow it.
 - **Closing does not park the editing session.** A card that is closed by a tab switch does not come back with what was typed, as the field in the toolbar does.
@@ -118,4 +118,5 @@ Built in eight commits after the plan. What was checked, on a private Xvfb displ
 
 - After Alt-Tab away from the window and back, no card is shown, as intended, but typed text is lost.
 - Wayland and macOS were not run. On Wayland the card is a child widget of the window, so stacking over the page's subsurface is the thing to check first.
+- **macOS (written, not built or run).** The card was off there because `chrome_auto_hides()` was false for the macOS page (see "Status of 4d" in `OutOfTheWayChromePlan.md`). It is on now. The panel was already a native view, so it stacks over the page without the page stepping aside. The card fades by the panel's and its shadow's own opacity, and `register_address_card_surface()` does nothing there.
 - The badge, and the site settings, zoom, translate and permission popovers from the card, still need a run with a real camera or location.

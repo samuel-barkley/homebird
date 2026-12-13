@@ -254,7 +254,7 @@ focus into the rail, where the arrow keys move between tabs and the focused tab 
   reveal delay as a config variable. See "Status of 4b" below.
 - **4c. Fade (implemented with approach A, checked on Linux X11):** the `fade_chrome` setting, its settings-page
   checkbox, and the fade. See "Status of 4c" below.
-- **4d. macOS:** traffic lights, native alpha, the `flagsChanged` check. Needs a Mac, so it is not checked here.
+- **4d. macOS (written, not yet built or run):** traffic lights, native alpha, and the Option key. See "Status of 4d" below.
 - **4e. Title after Ctrl+Tab and the loose ends from phase 3.**
 
 **Status of 4a.**
@@ -269,8 +269,8 @@ focus into the rail, where the arrow keys move between tabs and the focused tab 
   bookmarks bar's (`top_overlay_height()` is the larger). The rail's left inset adds the shown part of the rail to the
   hover-expand one.
 - **Only where it can work:** `chrome_auto_hides()` is true only with the Vulkan page window
-  (`LADYBIRD_QT_USE_VULKAN_WINDOW`), which can leave strips to Qt. macOS and Windows keep their always-shown chrome
-  until 4d. With tabs on top (`verticalTabsEnabled` false), the chrome is also always shown. **Assumption to confirm:**
+  (`LADYBIRD_QT_USE_VULKAN_WINDOW`), which can leave strips to Qt, and since 4d with the macOS page layer
+  (`LADYBIRD_QT_USE_IOSURFACE_LAYER`). Windows keeps its always-shown chrome. With tabs on top (`verticalTabsEnabled` false), the chrome is also always shown. **Assumption to confirm:**
   auto-hide is only for the left rail.
 - **Input:** `BrowserWindow::handle_chrome_reveal_event()`. Option/Alt down alone for 130 ms (a constant,
   `KEY_HOLD_DELAY_MS`; the config variable is in 4b) reveals, release conceals, another key or a mouse press before
@@ -357,7 +357,7 @@ focus into the rail, where the arrow keys move between tabs and the focused tab 
   floating surfaces, which gives the page back to its native presentation. The setting is read when a motion starts, so
   a change applies to the next one. Reduced motion jumps, so there is no motion to fade.
 - **Approach B (native alpha) is not used on Linux:** the chrome here is Qt widgets and not native views, so there is
-  nothing to give alpha to. It remains for macOS, where the chrome is native (4d).
+  nothing to give alpha to. macOS uses it (4d).
 - **Checked** on a virtual X display (Xvfb with xfwm4, not the Wayland session), from a 60 frames per second recording of
   the window (`ffmpeg -f x11grab`), over a light page:
   - fade on: the toolbar and the tabs go from the page's color to their own over 11 to 12 frames (about 190 ms) when
@@ -379,6 +379,50 @@ focus into the rail, where the arrow keys move between tabs and the focused tab 
     the frames where Qt paints the page.
   - The fade while the address field's panel is expanded with suggestions (it casts a shadow in a native view of its
     own, which does not fade).
+
+**Status of 4d (macOS).** Written on a Mac, **not built and not run**: `brew` does not work on this macOS, there is no Qt
+or vcpkg tree here, and the disk has about 37 GB free. Nothing below has been seen on screen, so read it as the plan
+for the first run, and expect to fix things.
+
+- **Why macOS showed none of the chrome work before:** `TabWidget::chrome_auto_hides()` was true only with
+  `LADYBIRD_QT_USE_VULKAN_WINDOW`, which `WebContentView.h` defines for Linux only. On macOS it was always false, so
+  the toolbar and the rail were always shown, there was no reveal, and the address field never became a card
+  (`set_address_card_mode(chrome_auto_hides())`). The slim rail, the title beside the favicon and the missing sidebar
+  button (phases 1 to 3) did not depend on it and were already in the macOS release.
+- **The test is now true for the macOS page layer too** (`LADYBIRD_QT_USE_IOSURFACE_LAYER`). Everything else that
+  keys off it (the reveal, the holds, the card, the capture badge, the pin) follows.
+- **Stacking over the page needs no punched strips.** The page is a `CALayer` of its own view. The rail, the title
+  pop-out, the capture badge and the address panel were already native children, which stack above it, as the
+  hover-expanded sidebar does. The toolbar was the one that was not, so `WindowToolbar` is now a native child too on
+  macOS (while `chromeAutoHide` is on, as it is by default). `set_vertical_tab_overlay_insets()` and
+  `set_chrome_overlay_top()` stay empty there.
+- **Fade is approach B.** The Qt effect and the floating surfaces are not used on macOS. The toolbar, the rail and the
+  address panel (and its shadow) fade by `set_appkit_view_opacity()` and `set_floating_window_opacity()`, and are put
+  back to 1 when the motion ends. The setting `fadeChrome` and reduced motion work as on Linux.
+- **Traffic lights (D3).** New `set_appkit_window_controls_opacity()` in `MacWindow.{h,mm}` sets the alpha of the
+  window's close, minimize and zoom buttons, and hides them at 0, as a see-through view still takes clicks.
+  `TabWidget::update_native_window_controls_visibility()` follows the chrome's progress, and `BrowserWindow::event()`
+  calls it as the window is shown, gets its surface, changes title or changes state (AppKit can put the buttons back,
+  most likely for full screen). Without the fade setting, they appear as soon as the chrome starts to move, as they
+  cannot slide with it.
+- **Option.** Nothing new was written. Qt maps Option to `Qt::Key_Alt` with `Qt::AltModifier`, and its Cocoa plugin
+  sends modifier changes as key events, which `BrowserWindow::handle_chrome_reveal_event()` already reads. **This is
+  the first thing to check.** If the chrome doesn't show on Option, add an `NSEvent` local monitor for
+  `NSEventMaskFlagsChanged` in `MacWindow.mm`, as the plan said.
+- **To check on a Mac:**
+  1. Holding Option (about 130 ms) shows the toolbar and the rail, and releasing hides them. Option+E types é and shows
+     nothing.
+  2. The traffic lights come and go with the toolbar, and are back after the green button's full screen and out of it.
+  3. Cmd+L, Cmd+T and F6 open the address card with the chrome staying hidden. Escape and a click outside close it.
+  4. The fade is smooth, and the page is not repainted by Qt (no flicker in a video while it moves).
+  5. Popovers from the revealed chrome (Ladybird menu, downloads, site settings, tab menu) keep it shown.
+  6. A page that uses the camera or the location shows the badge while the chrome is hidden.
+  7. Dragging a tab out, and several windows (and a private one).
+  8. The title pop-out and the capture badge are square, as on Linux. Rounding them is left to 4e.
+- **Known risks.** `place_auto_hiding_chrome()` raises the toolbar on every frame. As far as I remember Qt, `QWidget::raise()`
+  returns early for the topmost child, which would keep the view from being re-added to the window each frame. That
+  was not checked, and it is the first suspect if the chrome flickers or loses hover. The toolbar being a native
+  view could change how `WINDOW_DRAG_REGION_PROPERTY` drags work, and where popovers are attached.
 
 #### 4.1 Layout: the page takes the whole window
 
