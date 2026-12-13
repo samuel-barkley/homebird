@@ -25,20 +25,23 @@ build_deadline=$3
 source_dir=$(pwd)
 export LADYBIRD_SOURCE_DIR="${source_dir}"
 export CCACHE_DIR="${source_dir}/.ccache"
-export CCACHE_MAXSIZE=3G
+export CCACHE_MAXSIZE=8G
 export CCACHE_COMPILERCHECK="%compiler% -v"
 
-./Meta/Docker/ci/install-build-dependencies.sh
+# The prepared build image (Meta/Homebird/fedora-builder.Dockerfile) already has them.
+if [ -z "${SKIP_BUILD_DEPENDENCIES:-}" ]; then
+    ./Meta/Docker/ci/install-build-dependencies.sh
+
+    # shellcheck source=/dev/null
+    . /etc/os-release
+    case "${ID}" in
+        fedora) dnf install -y --setopt=install_weak_deps=False ccache ;;
+        ubuntu) apt-get install -y --no-install-recommends ccache ;;
+    esac
+fi
 
 # The source tree belongs to the runner's user, not to root.
 git config --global --add safe.directory '*'
-
-# shellcheck source=/dev/null
-. /etc/os-release
-case "${ID}" in
-    fedora) dnf install -y --setopt=install_weak_deps=False ccache ;;
-    ubuntu) apt-get install -y --no-install-recommends ccache ;;
-esac
 
 export RUSTUP_HOME=/opt/rustup
 export CARGO_HOME=/opt/cargo

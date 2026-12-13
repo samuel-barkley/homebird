@@ -46,49 +46,53 @@ jobs:
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Runs in WSL 2 on the Windows desktop at home, registered as a self-hosted runner with the label homebird-linux only.
+  # The build happens in a Fedora 44 container, so that the package links against Fedora 44's libraries. The image with
+  # the build dependencies and the compiler, vcpkg and cargo caches are kept on the runner between releases.
   Fedora:
     name: Fedora 44, x86_64
     needs: Version
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    runs-on: [homebird-linux]
+    timeout-minutes: 300
+
+    env:
+      CACHE_ROOT: /home/samuel/homebird-runner
 
     steps:
-      - name: Set the deadline for compiling
-        run: echo "BUILD_DEADLINE=$(( $(date +%s) + 320 * 60 ))" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@v7.0.1
-
-      - name: Restore the caches
-        uses: actions/cache/restore@v6.1.0
         with:
-          path: |
-            .ccache
-            Build/caches/vcpkg-binary-cache
-          key: homebird-fedora44-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            homebird-fedora44-x86_64-${{ github.run_id }}-
-            homebird-fedora44-x86_64-
+          clean: true
 
-      # Built in a container of the release that the package is for, so that it links against that release's libraries.
+      # Rebuilt only when the dependency list or the toolchain changes.
+      - name: Prepare the build image
+        run: |
+          hash=$(cat Meta/Docker/ci/install-build-dependencies.sh Meta/Docker/ci/Dockerfile rust-toolchain.toml \
+            Meta/Homebird/fedora-builder.Dockerfile | sha256sum | cut -c1-16)
+          image="homebird-fedora44-builder:${hash}"
+          echo "BUILDER_IMAGE=${image}" >> "$GITHUB_ENV"
+          if ! docker image inspect "${image}" > /dev/null 2>&1; then
+            docker build -f Meta/Homebird/fedora-builder.Dockerfile -t "${image}" .
+          fi
+          mkdir -p "${CACHE_ROOT}/ccache" "${CACHE_ROOT}/vcpkg-binary-cache" "${CACHE_ROOT}/cargo-registry"
+
       - name: Build and package
         env:
           VERSION: ${{ needs.Version.outputs.version }}
         run: |
-          status=0
-          docker run --rm --ulimit core=0 -v "${PWD}:/src" -w /src docker.io/library/fedora:44 \
-            bash Meta/Homebird/build-linux-release.sh "${VERSION}" RPM "${BUILD_DEADLINE}" || status=$?
-          sudo chown -R "$(id -u):$(id -g)" .
-          df -h /
-          exit "${status}"
+          deadline=$(( $(date +%s) + 280 * 60 ))
+          docker run --rm --ulimit core=0 -e SKIP_BUILD_DEPENDENCIES=1 \
+            -v "${PWD}:/src" -w /src \
+            -v "${CACHE_ROOT}/ccache:/src/.ccache" \
+            -v "${CACHE_ROOT}/vcpkg-binary-cache:/src/Build/caches/vcpkg-binary-cache" \
+            -v "${CACHE_ROOT}/cargo-registry:/opt/cargo/registry" \
+            "${BUILDER_IMAGE}" bash Meta/Homebird/build-linux-release.sh "${VERSION}" RPM "${deadline}"
 
-      - name: Save the caches
-        if: ${{ !cancelled() }}
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: |
-            .ccache
-            Build/caches/vcpkg-binary-cache
-          key: homebird-fedora44-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+      # The container writes as root. Give the files back, so that the next checkout can clean them.
+      - name: Give the files back to the runner's user
+        if: ${{ always() }}
+        run: |
+          docker run --rm -v "${PWD}:/src" -v "${CACHE_ROOT}:/cache" docker.io/library/fedora:44 \
+            chown -R "$(id -u):$(id -g)" /src /cache
 
       - name: Upload the RPM package
         uses: actions/upload-artifact@v7.0.2
