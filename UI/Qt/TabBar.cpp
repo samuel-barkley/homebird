@@ -5869,9 +5869,10 @@ void TabWidget::update_tab_title_popout()
 
 bool TabWidget::chrome_auto_hides() const
 {
-    // NB: Only the page that Qt lays the chrome over and the Vulkan window lets show through it can have the chrome
-    //     over it for now.
-#ifdef LADYBIRD_QT_USE_VULKAN_WINDOW
+    // NB: Only a page that can have the chrome over it can have it hide itself. With the Vulkan window, the page lets
+    //     the strips that the chrome covers show through. On macOS, the page is a layer of its own view, and the
+    //     toolbar and the tabs are native views that stack above it. Windows keeps its always shown chrome for now.
+#if defined(LADYBIRD_QT_USE_VULKAN_WINDOW) || defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
     return Application::settings().tab_settings().chrome_auto_hide && m_tab_bar->tab_layout() == TabLayout::VerticalCollapsed;
 #else
     return false;
@@ -5894,6 +5895,10 @@ void TabWidget::place_auto_hiding_chrome()
     auto toolbar_y = qRound((chrome_progress() - 1) * toolbar_height);
     m_toolbar->setGeometry(0, toolbar_y, max(width(), m_toolbar->minimumSizeHint().width()), toolbar_height);
     m_toolbar->raise();
+#if defined(AK_OS_MACOS)
+    ensure_appkit_window_is_exposed(*m_toolbar);
+    update_native_window_controls_visibility();
+#endif
 
     update_capture_badge();
     update_vertical_tabs_overlay_geometry();
@@ -5961,6 +5966,18 @@ void TabWidget::update_chrome_fade()
         return;
     }
 
+#if defined(AK_OS_MACOS)
+    // NB: The toolbar and the tabs are native views that stack above the page, which has no need to step aside for them.
+    //     They fade by the opacity of the views themselves, and the page is never painted by Qt.
+    if (!m_chrome_is_fading && !Application::settings().appearance().fade_chrome)
+        return;
+    m_chrome_is_fading = true;
+    for (auto const& widget : chrome_fade_widgets(*m_toolbar, *m_vertical_tab_bar_column)) {
+        if (widget)
+            set_appkit_view_opacity(*widget, progress);
+    }
+    return;
+#else
     auto* current = current_index() >= 0 ? tab(current_index()) : nullptr;
     if (!m_chrome_is_fading) {
         if (!Application::settings().appearance().fade_chrome || !current)
@@ -5991,6 +6008,7 @@ void TabWidget::update_chrome_fade()
                 effect->setOpacity(progress);
         }
     }
+#endif
 }
 
 void TabWidget::end_chrome_fade()
@@ -6000,12 +6018,27 @@ void TabWidget::end_chrome_fade()
     for (auto const& widget : chrome_fade_widgets(*m_toolbar, *m_vertical_tab_bar_column)) {
         if (!widget)
             continue;
+#if defined(AK_OS_MACOS)
+        set_appkit_view_opacity(*widget, 1);
+#else
         widget->setGraphicsEffect(nullptr);
         if (m_chrome_fade_tab)
             m_chrome_fade_tab->view().remove_floating_surface(*widget);
+#endif
     }
     m_chrome_fade_tab = nullptr;
 }
+
+#if defined(AK_OS_MACOS)
+void TabWidget::update_native_window_controls_visibility()
+{
+    // NB: With the chrome always shown, the progress is 1. Without the fade, the buttons are there as soon as the chrome
+    //     starts to move, as they can't slide with it.
+    auto progress = chrome_progress();
+    auto fades = Application::settings().appearance().fade_chrome;
+    set_appkit_window_controls_opacity(*this, fades ? progress : (progress > 0 ? 1 : 0));
+}
+#endif
 
 // The chrome stays shown while the address field or the tabs have the keyboard focus, so that it is not hidden under
 // what is typed in it.

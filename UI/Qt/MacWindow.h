@@ -44,6 +44,9 @@ void offset_appkit_window_controls(QWidget&, int x_offset, int y_offset);
 // AppKit puts the window controls back in their default place when the window title changes; this moves them back
 // to their offset right away, before the next frame is drawn.
 void reapply_appkit_window_control_offsets(QWidget&);
+// Fades the window's close, minimize and zoom buttons, which are not views of ours. At 0 they are hidden, so they take
+// no clicks, and a window that AppKit puts them back on (as it does for full screen) is told again by the next call.
+void set_appkit_window_controls_opacity(QWidget&, qreal opacity);
 void install_appkit_event_capture();
 // Popups, such as popovers and menus, move along with the window they hang from, and cannot be moved on their own.
 void install_appkit_popup_attachment();

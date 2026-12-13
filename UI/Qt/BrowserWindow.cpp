@@ -2254,16 +2254,26 @@ bool BrowserWindow::event(QEvent* event)
     if (event->type() == QEvent::Show) {
         hide_appkit_window_title(*this);
         offset_appkit_window_controls(*this, NATIVE_WINDOW_CONTROL_X_OFFSET, NATIVE_WINDOW_CONTROL_Y_OFFSET);
+        m_tabs_container->update_native_window_controls_visibility();
     }
     // NB: Qt sends this right after it sets the native title, which also puts the controls back in their default place.
-    if (event->type() == QEvent::WindowTitleChange)
+    if (event->type() == QEvent::WindowTitleChange) {
         reapply_appkit_window_control_offsets(*this);
+        m_tabs_container->update_native_window_controls_visibility();
+    }
+    // NB: AppKit moves the controls into another window for full screen, and back, and shows them there.
+    if (event->type() == QEvent::WindowStateChange) {
+        QTimer::singleShot(0, this, [this] {
+            m_tabs_container->update_native_window_controls_visibility();
+        });
+    }
     if (event->type() == QEvent::PlatformSurface) {
         auto* platform_surface_event = static_cast<QPlatformSurfaceEvent*>(event);
         if (platform_surface_event->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated) {
             QTimer::singleShot(0, this, [this] {
                 hide_appkit_window_title(*this);
                 offset_appkit_window_controls(*this, NATIVE_WINDOW_CONTROL_X_OFFSET, NATIVE_WINDOW_CONTROL_Y_OFFSET);
+                m_tabs_container->update_native_window_controls_visibility();
             });
         }
     }

@@ -729,6 +729,26 @@ void reapply_appkit_window_control_offsets(QWidget& widget)
     [observer applyWindowControlOffsets];
 }
 
+void set_appkit_window_controls_opacity(QWidget& widget, qreal opacity)
+{
+    if (QGuiApplication::platformName() != "cocoa")
+        return;
+    // NB: Asking for the native view would create the window's native window, even while the window is still being built.
+    auto* view = reinterpret_cast<NSView*>(widget.window()->internalWinId());
+    if (!view || !view.window)
+        return;
+
+    constexpr NSWindowButton button_types[] = { NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton };
+    for (auto button_type : button_types) {
+        auto* button = [view.window standardWindowButton:button_type];
+        if (!button)
+            continue;
+        // NB: A view that is see-through still takes clicks, so one that is gone is hidden too.
+        button.alphaValue = opacity;
+        button.hidden = opacity <= 0;
+    }
+}
+
 bool start_appkit_window_drag(QWidget& widget)
 {
     auto* window_widget = widget.window();

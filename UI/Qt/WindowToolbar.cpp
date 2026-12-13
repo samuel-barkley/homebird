@@ -776,6 +776,11 @@ public:
             m_shadow = &cast_floating_shadow(*this, m_corner_radius, FloatingShadowTone::FollowTheme, FloatingShadowKind::FocusedField);
         else
             delete m_shadow.data();
+#if defined(AK_OS_MACOS)
+        // NB: A shadow that is made while the panel fades is as faint as the panel.
+        if (m_shadow && m_opacity < 1)
+            set_floating_window_opacity(*m_shadow, m_opacity);
+#endif
 #if defined(USE_DIRECTX)
         m_layer->set_shadow(m_shadow);
 #endif
@@ -792,6 +797,17 @@ public:
     }
 
     void set_suggestions_area(QWidget& suggestions_area) { m_suggestions_area = &suggestions_area; }
+
+#if defined(AK_OS_MACOS)
+    // The panel is a native view, and its shadow a view of its own, which fade by their own opacity.
+    void set_opacity(qreal opacity)
+    {
+        set_appkit_view_opacity(*this, opacity);
+        if (m_shadow)
+            set_floating_window_opacity(*m_shadow, opacity);
+        m_opacity = opacity;
+    }
+#endif
 
     void round_corners()
     {
@@ -843,6 +859,9 @@ private:
     bool m_expanded { false };
     int m_corner_radius { ChromeStyle::LOCATION_EDIT_CORNER_RADIUS };
     bool m_in_sidebar { false };
+#if defined(AK_OS_MACOS)
+    qreal m_opacity { 1 };
+#endif
     QPointer<QWidget> m_shadow;
     QPointer<QWidget> m_suggestions_area;
 #if defined(USE_DIRECTX)
@@ -1234,6 +1253,14 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
     // NB: The style sheet paints the toolbar's background, which a QWidget subclass only draws when asked to.
     setAttribute(Qt::WA_StyledBackground);
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+#if defined(AK_OS_MACOS)
+    // NB: The page is a layer of its own view, which paints above whatever Qt paints in the window. The toolbar that
+    //     slides over it while the chrome hides itself has to be a view of its own, as the tabs are, to stack above it.
+    if (Application::settings().tab_settings().chrome_auto_hide) {
+        setAttribute(Qt::WA_DontCreateNativeAncestors);
+        setAttribute(Qt::WA_NativeWindow);
+    }
+#endif
 
     m_toolbar = new QWidget(this);
     m_toolbar->setObjectName("LadybirdNavigationToolbar");
@@ -1731,8 +1758,12 @@ void WindowToolbar::place_address_card()
 {
     auto rise = qRound((1 - m_address_card_progress) * ADDRESS_CARD_RISE);
     m_field_panel->setGeometry(m_address_card_rect.translated(0, rise));
+#if defined(AK_OS_MACOS)
+    m_field_panel->set_opacity(m_address_card_is_fading ? m_address_card_progress : 1);
+#else
     if (auto* effect = as_if<QGraphicsOpacityEffect>(m_field_panel->graphicsEffect()))
         effect->setOpacity(m_address_card_progress);
+#endif
 }
 
 void WindowToolbar::animate_address_card(qreal target)
@@ -1793,8 +1824,10 @@ void WindowToolbar::begin_address_card_fade()
     if (m_address_card_is_fading || !Application::settings().appearance().fade_chrome || !m_tab || !m_tab->is_loaded())
         return;
     m_address_card_is_fading = true;
+#if !defined(AK_OS_MACOS)
     m_field_panel->setGraphicsEffect(new QGraphicsOpacityEffect(m_field_panel));
     register_address_card_surface();
+#endif
     place_address_card();
 }
 
@@ -1802,18 +1835,25 @@ void WindowToolbar::end_address_card_fade()
 {
     if (!exchange(m_address_card_is_fading, false))
         return;
+#if defined(AK_OS_MACOS)
+    m_field_panel->set_opacity(1);
+#else
     m_field_panel->setGraphicsEffect(nullptr);
+#endif
 }
 
 // NB: The page is presented by a native surface that would cover the card, unless the card is a floating surface, for
 //     which the page steps aside and Qt paints it. So the card is one for as long as it is shown, not only as it fades.
 void WindowToolbar::register_address_card_surface()
 {
+#if !defined(AK_OS_MACOS)
+    // NB: On macOS, the panel is a native view above the page, which never has to step aside for it.
     if (!m_tab || !m_tab->is_loaded() || m_address_card_fade_tab == m_tab)
         return;
     unregister_address_card_surface();
     m_address_card_fade_tab = m_tab;
     m_tab->view().add_floating_surface(*m_field_panel);
+#endif
 }
 
 void WindowToolbar::unregister_address_card_surface()

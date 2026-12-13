@@ -406,6 +406,11 @@ public:
     // collapsed tabs. The page never moves for them.
     bool chrome_auto_hides() const;
     ChromeReveal* chrome_reveal() const { return m_chrome_reveal; }
+#if defined(AK_OS_MACOS)
+    // The window's own close, minimize and zoom buttons lie over the toolbar's row, so they come and go with it. AppKit
+    // puts them back now and then (a new native window, full screen), so this is also called when it may have.
+    void update_native_window_controls_visibility();
+#endif
     // Whether the point, in this widget's coordinates, is over the toolbar or the tabs, with some room around them.
     bool point_is_over_chrome(QPoint) const;
     // A popover that hangs from the widget is about to be placed. If the widget is in the toolbar or the tabs, they
