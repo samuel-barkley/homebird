@@ -47,6 +47,8 @@ jobs:
           fi
 
   # Runs in WSL 2 on the Windows desktop at home, registered as a self-hosted runner with the label homebird-linux only.
+  # Containers run with rootless Podman inside WSL rather than Docker Desktop, which only works in a signed-in Windows
+  # session. Root in the container is the runner's user outside it, so the files it writes need no chown.
   # The build happens in a Fedora 44 container, so that the package links against Fedora 44's libraries. The image with
   # the build dependencies and the compiler, vcpkg and cargo caches are kept on the runner between releases.
   Fedora:
@@ -57,6 +59,7 @@ jobs:
 
     env:
       CACHE_ROOT: /home/samuel/homebird-runner
+      XDG_RUNTIME_DIR: /run/user/1000
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -70,8 +73,8 @@ jobs:
             Meta/Homebird/fedora-builder.Dockerfile | sha256sum | cut -c1-16)
           image="homebird-fedora44-builder:${hash}"
           echo "BUILDER_IMAGE=${image}" >> "$GITHUB_ENV"
-          if ! docker image inspect "${image}" > /dev/null 2>&1; then
-            docker build -f Meta/Homebird/fedora-builder.Dockerfile -t "${image}" .
+          if ! podman image inspect "${image}" > /dev/null 2>&1; then
+            podman build -f Meta/Homebird/fedora-builder.Dockerfile -t "${image}" .
           fi
           mkdir -p "${CACHE_ROOT}/ccache" "${CACHE_ROOT}/vcpkg-binary-cache" "${CACHE_ROOT}/cargo-registry"
 
@@ -80,19 +83,12 @@ jobs:
           VERSION: ${{ needs.Version.outputs.version }}
         run: |
           deadline=$(( $(date +%s) + 280 * 60 ))
-          docker run --rm --ulimit core=0 -e SKIP_BUILD_DEPENDENCIES=1 \
+          podman run --rm --ulimit core=0 -e SKIP_BUILD_DEPENDENCIES=1 \
             -v "${PWD}:/src" -w /src \
             -v "${CACHE_ROOT}/ccache:/src/.ccache" \
             -v "${CACHE_ROOT}/vcpkg-binary-cache:/src/Build/caches/vcpkg-binary-cache" \
             -v "${CACHE_ROOT}/cargo-registry:/opt/cargo/registry" \
             "${BUILDER_IMAGE}" bash Meta/Homebird/build-linux-release.sh "${VERSION}" RPM "${deadline}"
-
-      # The container writes as root. Give the files back, so that the next checkout can clean them.
-      - name: Give the files back to the runner's user
-        if: ${{ always() }}
-        run: |
-          docker run --rm -v "${PWD}:/src" -v "${CACHE_ROOT}:/cache" docker.io/library/fedora:44 \
-            chown -R "$(id -u):$(id -g)" /src /cache
 
       - name: Upload the RPM package
         uses: actions/upload-artifact@v7.0.2
