@@ -164,6 +164,18 @@ the KDE launcher entry and an installed build; macOS and Windows icons; Flatpak,
 `org.ladybird.Ladybird` and expects the installed files to match (not touched, not used here);
 `check_png_sizes.sh` (`optipng` isn't installed); the Icon Composer fill colours in `icon.json`.
 
+**Status of slice 3 (partial):** the user-visible strings in `Base/res/ladybird/` (About, Welcome,
+Settings, certificate, downloads, crashes, the error template, and the default-browser row in `welcome.js` and
+`settings/startup.js`), the Qt dialogs, popovers and tooltips in `Tab.cpp`, `PasskeyPopover.cpp`,
+`PermissionPromptPopover.cpp`, `ProcessManagerWindow.cpp` and `WebCompatReportReview.cpp`, and the crash report
+field in `CrashReportReview.cpp`. The About page name comes from `PRODUCT_NAME` (`VersionPage.cpp`). The window
+title comes from `BROWSER_PRODUCT_NAME`, which `Libraries/LibCore/CMakeLists.txt` now sets to "Homebird" (it
+is a CMake literal, so change it there too if the name changes). Left as "Ladybird" on purpose: the default
+bookmarks (they link to Ladybird's site and repo), the passkey keyring labels (O2), the About page's Privacy and
+Trademark links, and the `BROWSER_NAME` user agent. Checked: `./Meta/ladybird.py build ladybird` links, and
+`Tests/LibWebView/test-webdriver-default-browser.py` passes against the new strings. Not checked: a screenshot
+of the changed pages and dialogs, the window title, and the crash review field.
+
 Then one `Documentation:` commit for the status notes in this plan.
 
 ## 6. Merging upstream
