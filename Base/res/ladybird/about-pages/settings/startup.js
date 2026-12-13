@@ -7,13 +7,13 @@ const defaultBrowserStatus = document.querySelector("#default-browser-status");
 const makeDefaultBrowser = document.querySelector("#make-default-browser");
 
 const DEFAULT_BROWSER_STATUS = {
-    default: "Links from other apps open in Ladybird.",
+    default: "Links from other apps open in Homebird.",
     "not-default": "Links from other apps open in another browser.",
-    unavailable: "Ladybird cannot determine or set the default browser on this system.",
+    unavailable: "Homebird cannot determine or set the default browser on this system.",
 };
 
 let defaultBrowser;
-// Why the last attempt to make Ladybird the default browser failed, which is shown in place of the status.
+// Why the last attempt to make Homebird the default browser failed, which is shown in place of the status.
 let defaultBrowserFailure = null;
 
 const updateDefaultBrowser = () => {

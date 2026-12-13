@@ -9,6 +9,7 @@
 #include <AK/String.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/System.h>
+#include <LibWebCommon/Branding.h>
 #include <LibWebCommon/Loader/UserAgent.h>
 #include <LibWebView/BuildInformation.h>
 #include <UI/Qt/Application.h>
@@ -24,7 +25,7 @@ void VersionPage::received_message(String const& name, JsonValue const&)
 
 void VersionPage::load_version_info()
 {
-    static NeverDestroyed<String> browser_name = String::from_utf8_without_validation({ BROWSER_NAME, __builtin_strlen(BROWSER_NAME) });
+    static NeverDestroyed<String> browser_name = String::from_utf8_without_validation({ PRODUCT_NAME, __builtin_strlen(PRODUCT_NAME) });
     static NeverDestroyed<String> browser_version = String::from_utf8_without_validation({ BROWSER_VERSION, __builtin_strlen(BROWSER_VERSION) });
     static NeverDestroyed<String> release_stage = String::from_utf8_without_validation({ BROWSER_RELEASE_STAGE, __builtin_strlen(BROWSER_RELEASE_STAGE) });
     static NeverDestroyed<String> product_name = String::from_utf8_without_validation({ BROWSER_PRODUCT_NAME, __builtin_strlen(BROWSER_PRODUCT_NAME) });
