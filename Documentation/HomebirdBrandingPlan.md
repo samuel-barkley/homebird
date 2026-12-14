@@ -175,6 +175,10 @@ bookmarks (they link to Ladybird's site and repo), the passkey keyring labels (O
 Trademark links, and the `BROWSER_NAME` user agent. Checked: `./Meta/ladybird.py build ladybird` links, and
 `Tests/LibWebView/test-webdriver-default-browser.py` passes against the new strings. Not checked: a screenshot
 of the changed pages and dialogs, the window title, and the crash review field.
+The macOS permission texts in `UI/Info.plist` (location, Bluetooth, camera, microphone) now say "Homebird"
+(found by unpacking the ci.12 DMG; not rebuilt or run yet). The bundle folder in the build tree stays
+`Ladybird.app`, as does the `ladybird` executable inside it; `Meta/Homebird/package-macos.sh` renames the bundle
+to `Homebird.app` for the DMG.
 
 Then one `Documentation:` commit for the status notes in this plan.
 
